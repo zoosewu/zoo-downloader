@@ -432,5 +432,19 @@
     "failed": "ダウンロード失敗",
     "started": "ダウンロード開始",
     "startedMany": "{{n}} 件のダウンロードを開始しました"
+  },
+  "deepLink": {
+    "addSourceTitle": "モジュールのソースを追加",
+    "installTitle": "サイトモジュールをインストール",
+    "source": "ソース",
+    "module": "モジュール",
+    "notOfficial": "このソースは Zoo 公式ではありません。信頼できるソースだけを追加してください。",
+    "installAddsSource": "このモジュールのソースはまだ追加されていないため、一緒に追加します。Zoo 公式ではないので、信頼できるソースだけを追加してください。",
+    "addSource": "ソースを追加",
+    "continue": "続行",
+    "added": "「{{name}}」を追加しました",
+    "alreadyAdded": "「{{name}}」は追加済みです",
+    "alreadyInstalled": "「{{name}}」はインストール済みです",
+    "notInSource": "{{source}} に「{{module}}」モジュールはありません"
   }
 }

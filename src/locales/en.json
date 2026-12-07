@@ -432,5 +432,19 @@
     "failed": "Download failed",
     "started": "Download started",
     "startedMany": "Started {{n}} downloads"
+  },
+  "deepLink": {
+    "addSourceTitle": "Add a module source",
+    "installTitle": "Install a site module",
+    "source": "Source",
+    "module": "Module",
+    "notOfficial": "This source is not Zoo's own. Add only sources you trust.",
+    "installAddsSource": "The module's source is not added yet; it will be added too. It is not Zoo's own, so add only sources you trust.",
+    "addSource": "Add source",
+    "continue": "Continue",
+    "added": "Added “{{name}}”",
+    "alreadyAdded": "“{{name}}” is already added",
+    "alreadyInstalled": "“{{name}}” is already installed",
+    "notInSource": "{{source}} has no module “{{module}}”"
   }
 }

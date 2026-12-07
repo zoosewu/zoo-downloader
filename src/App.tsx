@@ -25,6 +25,7 @@ import CaptchaDialog from './components/CaptchaDialog';
 import ErrorBoundary from './components/ErrorBoundary';
 import AddDownloadsDialog from './components/AddDownloads';
 import SourceChangedPrompt from './components/SourceChangedPrompt';
+import DeepLinkDialog from './components/modules/DeepLinkDialog';
 import { useAutomaticUpdateChecks } from './hooks/useAppUpdate';
 import { waitForTauri } from './utils/tauri';
 import { backend } from './backend';
@@ -129,6 +130,7 @@ function App() {
           <AddDownloadsDialog />
           <CaptchaDialog />
           <SourceChangedPrompt />
+          <DeepLinkDialog />
         </ErrorBoundary>
       </Box>
     </ThemeProvider>

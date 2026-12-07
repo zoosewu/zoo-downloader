@@ -28,6 +28,7 @@ import type { UrlInfo } from './bindings/UrlInfo';
 import type { UserLocale } from './bindings/UserLocale';
 import type { TrayLabels } from './bindings/TrayLabels';
 import type { NotificationLabels } from './bindings/NotificationLabels';
+import type { DeepLinkRequest } from './bindings/DeepLinkRequest';
 
 export type { AppSettings } from './bindings/AppSettings';
 export type { AddItem } from './bindings/AddItem';
@@ -64,6 +65,8 @@ export type { Matching } from './bindings/Matching';
 export type { Rule } from './bindings/Rule';
 export type { Target } from './bindings/Target';
 export type { Theme } from './bindings/Theme';
+export type { DeepLink } from './bindings/DeepLink';
+export type { DeepLinkRequest } from './bindings/DeepLinkRequest';
 
 export class BackendError extends Error {
   constructor(public readonly code: string, message: string) {
@@ -182,6 +185,10 @@ export const backend = {
     /** Open that folder, with an up-to-date English template in it. */
     openFolder: () => call<null>('locales_open_folder'),
   },
+  deepLinks: {
+    /** Links from web pages (add a module source, install a module); each is handed out once. */
+    take: () => call<DeepLinkRequest[]>('deep_link_take'),
+  },
   addWindow: {
     /** Show the add-downloads window with these links added to its list. */
     open: (items: AddItem[] = []) => call<null>('add_window_open', { items }),
@@ -253,6 +260,8 @@ export const backend = {
     onAddItemsReady: (handler: () => void) => subscribe<null>('add-items-ready', () => handler()),
     /** A notification about this task was clicked; the window is already shown. */
     onFocusTask: (handler: (id: TaskId) => void) => subscribe('focus-task', handler),
+    /** Links from web pages are waiting (`deepLinks.take`); the window is already shown. */
+    onDeepLink: (handler: () => void) => subscribe<null>('deep-link', () => handler()),
   },
 };
 

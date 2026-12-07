@@ -8,7 +8,7 @@
 - [x] 新增視窗：存放路徑可直接編輯，只影響這一批；不存在就建立；空白、非完整路徑、非法字元時顯示原因並停用「新增」；後端也拒絕非完整路徑
 驗證：Rust workspace、前端 127、擴充 25 個測試通過；開發版實測開始通知（單一、合併、前景不跳、快速檔不跳）、模擬點擊（從設定頁、從看不到的檢視跳到任務）、路徑錯誤提示與建立新資料夾。實際點 Windows 通知、擴充右鍵要使用者試。
 
-- [ ] 之後：一鍵安裝網站模組、一鍵加入模組來源（deep-link）
+- [x] 一鍵安裝網站模組、一鍵加入模組來源（deep-link，見下節）
 
 # 接入 zoo-release v1（2026-11-28）
 
@@ -276,3 +276,12 @@ MEGA 檔案在伺服器上是密文（AES-128-CTR，金鑰在連結 `#` 後面�
 
 ## 結果
 - dev app 端到端：858 MB 的 RAR 下載約 40 MB（8 個並行分段、暫停後續傳），暫存檔的 8 段與 node 自己解密的 MEGA 位元組逐一相同，檔頭 `Rar!`
+
+## 一鍵安裝模組、加入來源（2026-12-07）
+
+- [x] app：deep-link 外掛（Windows／Linux 執行時登記，single-instance 轉交），`deep_link.rs` 解析並只接受網路來源，`deep_link_take`
+- [x] marketplace：`find_source`（不論寫成 owner/repo 或網址都找得到）、`is_web_location`
+- [x] 前端：`DeepLinkDialog`（未加入的來源先確認，安裝走權限同意），完成後切到「網站模組」分頁
+- [x] 網頁：`site/v1/zoo-downloader.js`（`zoo-install`、`zoo-add-source`、`zoo-catalog`）、`/open/` 轉址頁、徽章、範本、開發者說明頁，`pages.yml`
+- [x] 測試：Rust 與 JS 共用 `test-fixtures/deep-links.json`
+- [ ] 使用者：repo Settings → Pages → Source 設為 GitHub Actions；macOS 實測

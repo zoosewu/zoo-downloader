@@ -1,0 +1,17 @@
+{
+  "_comment": "Links site/v1/zoo-downloader.js builds and src-tauri/src/deep_link.rs reads; both tests check this file.",
+  "links": [
+    {
+      "url": "zoo-downloader://source/add?location=zoosewu%2Fzoo-downloader-marketplace",
+      "link": { "kind": "addSource", "source": "zoosewu/zoo-downloader-marketplace" }
+    },
+    {
+      "url": "zoo-downloader://module/install?source=zoosewu%2Fzoo-downloader-marketplace&id=baidu",
+      "link": { "kind": "install", "source": "zoosewu/zoo-downloader-marketplace", "module": "baidu" }
+    },
+    {
+      "url": "zoo-downloader://module/install?source=https%3A%2F%2Fexample.com%2Fm%2Fzoo-marketplace.json&id=my-site",
+      "link": { "kind": "install", "source": "https://example.com/m/zoo-marketplace.json", "module": "my-site" }
+    }
+  ]
+}

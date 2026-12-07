@@ -27,6 +27,11 @@ pub use catalog::{Catalog, CatalogModule};
 pub use secrets::{MemorySecrets, SecretStore};
 use source::{Location, Root};
 
+/// `input` names a catalog on the web (`owner/repo` or https://), not a folder or git URL.
+pub fn is_web_location(input: &str) -> bool {
+    Location::parse(input).is_ok_and(|l| l.is_web())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", content = "detail", rename_all = "camelCase")]
 pub enum MarketError {
@@ -355,6 +360,13 @@ impl Marketplace {
 
     pub fn sources(&self) -> Vec<SourceInfo> {
         self.state.lock().unwrap().sources.iter().map(source_info).collect()
+    }
+
+    /// The marketplace added from `input`, however it was written (`owner/repo` or its URL).
+    pub fn find_source(&self, input: &str) -> Option<SourceInfo> {
+        let wanted = Location::parse(input).ok()?;
+        let st = self.state.lock().unwrap();
+        st.sources.iter().find(|s| Location::parse(&s.location).is_ok_and(|l| l == wanted)).map(source_info)
     }
 
     /// Remove a marketplace and every module installed from it.

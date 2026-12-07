@@ -2,7 +2,6 @@
 import { Box, Tabs, Tab, IconButton, Tooltip } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useNavigation } from '../hooks/useNavigation';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ProxySettings from '../components/ProxySettings';
 import GeneralSettings from '../components/GeneralSettings';
@@ -12,6 +11,7 @@ import DownloadSettings from '../components/DownloadSettings';
 import Toast from '../components/Toast';
 import { useAtom } from 'jotai';
 import { settingsNoticeAtom } from '../hooks/useUpdateSettings';
+import { settingsTabAtom } from '../stores/navigationStore';
 import ModulesSettings from '../components/modules/ModulesSettings';
 import PageLayout from '../components/PageLayout';
 
@@ -39,7 +39,7 @@ function TabPanel(props: TabPanelProps) {
 
 export default function SettingsPage() {
   const { t } = useTranslation();
-  const [currentTab, setCurrentTab] = useState(0);
+  const [currentTab, setCurrentTab] = useAtom(settingsTabAtom);
   const { navigateTo } = useNavigation();
   const [notice, setNotice] = useAtom(settingsNoticeAtom);
 

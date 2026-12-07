@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="217" height="40" viewBox="0 0 217 40" role="img" aria-label="Zoo Downloader に追加">
+  <title>Zoo Downloader に追加</title>
+  <rect width="217" height="40" rx="6" fill="#189172"/>
+  <g transform="translate(14 11)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 3v12"/><path d="M3 9h12"/>
+  </g>
+  <text x="41" y="25.5" textLength="160" lengthAdjust="spacingAndGlyphs" fill="#fff" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, 'Microsoft JhengHei', 'Hiragino Sans', sans-serif" font-size="15" font-weight="600">Zoo Downloader に追加</text>
+</svg>

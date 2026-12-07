@@ -4,6 +4,7 @@ mod app_window;
 mod browser_bridge;
 mod clipboard_watch;
 mod commands;
+mod deep_link;
 mod downloads;
 mod models;
 mod notifications;
@@ -34,6 +35,7 @@ use commands::settings::{
     load_settings_from_file, settings_export, settings_get, settings_import, settings_reset,
     settings_update, SettingsState,
 };
+use deep_link::deep_link_take;
 use add_window::{add_window_import, add_window_open, add_window_take};
 use commands::urls::{urls_inspect, urls_list};
 use browser_bridge::install::{extension_open_page, extension_open_store, extension_setup, extension_show_folder};
@@ -124,6 +126,7 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             add_window_open,
             add_window_take,
             add_window_import,
+            deep_link_take,
     ];
     handle(invoke)
 }
@@ -138,6 +141,7 @@ fn context() -> tauri::Context {
         for window in &mut config.app.windows {
             window.title.push_str(" (Dev)");
         }
+        config.plugins.0.insert("deep-link".into(), serde_json::json!({ "desktop": { "schemes": [deep_link::SCHEME] } }));
     }
     context
 }
@@ -148,7 +152,9 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         // First: a second launch only shows this app (two would download the same tasks).
+        // Its deep-link feature hands a link that started a second launch to `deep_link`.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| app_window::show(app)))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .target(tauri_plugin_log::Target::new(
@@ -176,6 +182,7 @@ pub fn run() {
         .manage(SettingsState { settings: Arc::new(Mutex::new(settings.clone())) })
         .manage(Ready::default())
         .manage(add_window::Pending::default())
+        .manage(deep_link::Pending::default())
         .manage(clipboard_watch::OwnCopy::default())
         // App commands answer the main window only. Captcha windows show other sites' pages and
         // must not reach the app (capabilities cover plugin commands, not these).
@@ -206,6 +213,7 @@ pub fn run() {
             downloads::forward_proxy_changes(app.handle().clone());
 
             browser_bridge::start(app.handle().clone());
+            deep_link::init(app.handle());
             clipboard_watch::start(app.handle().clone());
 
             // Shown at the end: the window starts hidden (tauri.conf.json) and may stay in the tray.

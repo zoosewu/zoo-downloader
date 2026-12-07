@@ -70,6 +70,11 @@ impl Location {
     pub fn is_local(&self) -> bool {
         matches!(self, Location::Dir(_))
     }
+
+    /// A catalog on the web (GitHub or https://): what a web page may propose to add.
+    pub fn is_web(&self) -> bool {
+        matches!(self, Location::Http(url) if url.scheme() == "https")
+    }
 }
 
 /// Remote files only over HTTPS, except from this machine (development servers).
@@ -245,5 +250,9 @@ mod tests {
         assert!(Location::parse("http://127.0.0.1:8080/c.json").is_ok(), "except locally");
         assert!(Location::parse("ftp://x/y").is_err());
         assert!(Location::parse("just words").is_err());
+        assert!(Location::parse("zoo/mods").unwrap().is_web() && Location::parse(catalog).unwrap().is_web());
+        for not_web in ["http://127.0.0.1:8080/c.json", "git@github.com:a/b.git", dir] {
+            assert!(!Location::parse(not_web).unwrap().is_web(), "{not_web}");
+        }
     }
 }

@@ -145,6 +145,8 @@ async fn install_needs_consent_and_runs_only_granted_permissions() {
     let source = market.add_source(&site.catalog_url()).await.unwrap();
     assert_eq!((source.name.as_str(), source.trust, source.modules.len()), ("zoo", Trust::Community, 1));
     assert!(market.resolver_modules().is_empty(), "nothing is installed by adding a marketplace");
+    assert_eq!(market.find_source(&format!(" {} ", site.catalog_url())).map(|s| s.name), Some("zoo".into()));
+    assert!(market.find_source("someone/else").is_none());
 
     let plan = market.plan_install("demo@zoo").await.unwrap();
     assert!(plan.summary.needs_consent);

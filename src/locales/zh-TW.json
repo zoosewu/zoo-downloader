@@ -432,5 +432,19 @@
     "failed": "下載失敗",
     "started": "開始下載",
     "startedMany": "開始下載 {{n}} 個檔案"
+  },
+  "deepLink": {
+    "addSourceTitle": "加入模組來源",
+    "installTitle": "安裝網站模組",
+    "source": "來源",
+    "module": "模組",
+    "notOfficial": "這個來源不是 Zoo 官方的，請只加入你信任的來源。",
+    "installAddsSource": "這個模組的來源還沒加入，會一併加入。它不是 Zoo 官方的，請只加入你信任的來源。",
+    "addSource": "加入來源",
+    "continue": "繼續",
+    "added": "已加入「{{name}}」",
+    "alreadyAdded": "已經加入過「{{name}}」",
+    "alreadyInstalled": "「{{name}}」已經安裝",
+    "notInSource": "{{source}} 裡沒有「{{module}}」模組"
   }
 }
