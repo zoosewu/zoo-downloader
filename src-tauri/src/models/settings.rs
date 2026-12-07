@@ -36,6 +36,9 @@ pub struct AppSettings {
     #[serde(default)]
     pub auto_start_copied: bool,
     pub enable_notifications: bool,
+    /// Also when a download starts and will take a while (needs `enable_notifications`).
+    #[serde(default)]
+    pub notify_start: bool,
     /// A tray icon; closing the window then hides it there instead of quitting.
     pub enable_system_tray: bool,
     /// Start when the user logs in (the OS login item follows this).
@@ -111,6 +114,7 @@ impl Default for AppSettings {
             auto_start_browser: true,
             auto_start_copied: true,
             enable_notifications: true,
+            notify_start: true,
             enable_system_tray: true,
             launch_at_startup: true,
             start_in_tray: true,

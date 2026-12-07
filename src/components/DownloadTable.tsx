@@ -15,7 +15,7 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useAtomValue } from 'jotai';
 import DownloadTableRow from './DownloadTableRow';
-import { visibleTaskIdsAtom, viewAtom, canReorder } from '../stores/viewStore';
+import { visibleTaskIdsAtom, viewAtom, canReorder, revealAtom } from '../stores/viewStore';
 import TaskMenu, { type MenuAnchor } from './TaskMenu';
 import { useSelectedDownload } from '../hooks/useSelectedDownload';
 import { useDownloadActions } from '../hooks/useDownloadActions';
@@ -38,6 +38,9 @@ const DEFAULT_COLUMN_WIDTHS: Record<ColumnKey, number> = {
   createdAt: 130,
   timeRemaining: 120,
 };
+
+/** The last `revealAtom` request scrolled to, so a remounted table does not scroll again. */
+let revealed = 0;
 
 /**
  * Download table component with sticky header and resizable columns
@@ -64,6 +67,13 @@ const DownloadTable: React.FC<DownloadTableProps> = ({ onActionError }) => {
 
   // Selected tasks that leave the view (finished, moved to another category) are deselected.
   useEffect(() => setSelection((s) => within(s, ids)), [ids, setSelection]);
+  // A task to show (a clicked notification): scroll to its row once it is listed.
+  const reveal = useAtomValue(revealAtom);
+  useEffect(() => {
+    if (!reveal || reveal.n === revealed || !ids.includes(reveal.id)) return;
+    revealed = reveal.n;
+    document.querySelector(`[data-task-id="${CSS.escape(reveal.id)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [reveal, ids]);
   const [columnWidths, setColumnWidths] = useState<Record<ColumnKey, number>>(DEFAULT_COLUMN_WIDTHS);
   const [resizingColumn, setResizingColumn] = useState<ColumnKey | null>(null);
   const startXRef = useRef<number>(0);

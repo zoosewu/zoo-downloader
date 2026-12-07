@@ -5,11 +5,10 @@ use crate::models::settings::AppSettings;
 use std::path::Path;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_notification::NotificationExt;
 use tokio::sync::broadcast::error::RecvError;
 use zoo_core::connection::{ConnectionSource, Direct};
 use zoo_core::proxy_pool::ProxyPool;
-use zoo_core::{CoreError, DownloadManager, Event, Phase, Task, TaskState};
+use zoo_core::{CoreError, DownloadManager, Event, Phase, Task};
 use zoo_core::Resolver;
 
 /// Frontend event carrying a `zoo_core::Event`.
@@ -57,16 +56,18 @@ impl Downloads {
     }
 }
 
-/// Relay every core event to the frontend; notify when a download finishes (the core says when:
-/// `Event::Finished`, so editing a finished download never notifies again).
+/// Relay every core event to the frontend, and to `notifications` (a finished download — the core
+/// says when, so editing a finished one never notifies again — and a started one).
 pub fn forward_events(app: AppHandle) {
     let mut rx = app.state::<Downloads>().manager.subscribe();
     tauri::async_runtime::spawn(async move {
         loop {
             match rx.recv().await {
                 Ok(event) => {
-                    if let Event::Finished(task) = &event {
-                        notify(&app, task).await;
+                    match &event {
+                        Event::Finished(task) => crate::notifications::finished(&app, task).await,
+                        Event::Upserted(task) => crate::notifications::upserted(&app, task),
+                        _ => {}
                     }
                     if let Event::Upserted(Task { phase: Some(Phase::Resolving { module: Some(key) }), .. }) = &event {
                         crate::site_modules::check_update_on_use(&app, key);
@@ -96,20 +97,3 @@ pub fn forward_proxy_changes(app: AppHandle) {
     });
 }
 
-async fn notify(app: &AppHandle, task: &zoo_core::Task) {
-    let (title, body) = match task.state {
-        TaskState::Completed => ("下載完成", task.name.clone()),
-        TaskState::Failed => (
-            "下載失敗",
-            format!("{}: {}", task.name, task.error.as_ref().map(ToString::to_string).unwrap_or_default()),
-        ),
-        _ => return,
-    };
-    let Some(settings) = app.try_state::<crate::commands::settings::SettingsState>() else { return };
-    if !settings.settings.lock().await.enable_notifications {
-        return;
-    }
-    if let Err(e) = app.notification().builder().title(title).body(body).show() {
-        log::warn!("failed to show notification: {e}");
-    }
-}

@@ -6,6 +6,7 @@ mod clipboard_watch;
 mod commands;
 mod downloads;
 mod models;
+mod notifications;
 mod site_modules;
 mod storage;
 mod utils;
@@ -27,6 +28,7 @@ use commands::site_modules::{
 use commands::proxy::{proxies_clear, proxies_import, proxies_list, proxies_remove, proxies_reset_failed};
 use commands::app::app_prepare_update;
 use app_window::app_set_tray_labels;
+use notifications::app_set_notification_labels;
 use commands::locales::{locales_list, locales_open_folder};
 use commands::settings::{
     load_settings_from_file, settings_export, settings_get, settings_import, settings_reset,
@@ -116,6 +118,7 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             categories_match,
             app_prepare_update,
             app_set_tray_labels,
+            app_set_notification_labels,
             locales_list,
             locales_open_folder,
             add_window_open,
@@ -168,6 +171,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().args([app_window::AUTOSTART_ARG]).build())
         .manage(app_window::CloseToTray::default())
         .manage(app_window::Labels::default())
+        .manage(notifications::Notifier::default())
         .on_window_event(app_window::on_window_event)
         .manage(SettingsState { settings: Arc::new(Mutex::new(settings.clone())) })
         .manage(Ready::default())
@@ -197,6 +201,7 @@ pub fn run() {
             let downloads = tauri::async_runtime::block_on(async { Downloads::start(&data_dir, &settings, resolver) })
                 .map_err(|e| format!("cannot start the download manager: {e}"))?;
             app.manage(downloads);
+            notifications::init(app.handle());
             downloads::forward_events(app.handle().clone());
             downloads::forward_proxy_changes(app.handle().clone());
 

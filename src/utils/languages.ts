@@ -70,7 +70,7 @@ export async function loadUserLocales(): Promise<void> {
   await i18n.changeLanguage(i18n.language);
 }
 
-/** Show the app in the language a setting asks for (the tray menu too). */
+/** Show the app in the language a setting asks for (the tray menu and notifications too). */
 export async function applyLanguage(setting: string): Promise<void> {
   const code = resolveLanguage(setting);
   document.documentElement.lang = code;
@@ -79,4 +79,12 @@ export async function applyLanguage(setting: string): Promise<void> {
   await backend.app
     .setTrayLabels({ showHide: t('tray.showHide'), pauseAll: t('tray.pauseAll'), resumeAll: t('tray.resumeAll'), quit: t('tray.quit') })
     .catch((error) => console.warn('[tray] cannot set the menu language:', error.message));
+  await backend.app
+    .setNotificationLabels({
+      completed: t('notify.completed'),
+      failed: t('notify.failed'),
+      started: t('notify.started'),
+      startedMany: t('notify.startedMany', { n: '{count}' }),
+    })
+    .catch((error) => console.warn('[notify] cannot set the notification language:', error.message));
 }

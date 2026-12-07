@@ -187,6 +187,7 @@ const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
     return (
       <TableRow
         ref={setNodeRef}
+        data-task-id={task.id}
         {...attributes}
         {...listeners}
         hover

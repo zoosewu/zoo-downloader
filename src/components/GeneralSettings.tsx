@@ -11,6 +11,7 @@ import { settingsNoticeAtom, useUpdateSettings } from '../hooks/useUpdateSetting
 import { applyLanguage, languagesAtom, loadUserLocales, localeProblemsAtom } from '../utils/languages';
 
 type Startup = 'off' | 'window' | 'tray';
+type Notify = 'off' | 'finished' | 'all';
 
 export default function GeneralSettings() {
   const { t } = useTranslation();
@@ -100,13 +101,24 @@ function System() {
   const { t } = useTranslation();
   const settings = useAtomValue(settingsAtom);
   const update = useUpdateSettings();
+  const notify: Notify = !settings.enableNotifications ? 'off' : settings.notifyStart ? 'all' : 'finished';
   const startup: Startup = !settings.launchAtStartup ? 'off' : settings.startInTray && settings.enableSystemTray ? 'tray' : 'window';
 
   return (
     <SettingsGroup>
       <SettingRow
         label={t('settings.notifications')}
-        control={<Switch checked={settings.enableNotifications} onChange={(e) => update({ enableNotifications: e.target.checked })} />}
+        control={
+          <ChoiceField<Notify>
+            value={notify}
+            onChange={(next) => update({ enableNotifications: next !== 'off', notifyStart: next === 'all' })}
+            options={[
+              { value: 'off', label: t('settings.notify.off') },
+              { value: 'finished', label: t('settings.notify.finished') },
+              { value: 'all', label: t('settings.notify.all') },
+            ]}
+          />
+        }
       />
       <SettingRow
         label={t('settings.systemTray')}

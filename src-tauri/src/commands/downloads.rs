@@ -13,10 +13,14 @@ fn task_id(id: &str) -> CmdResult<TaskId> {
     Ok(id.parse()?)
 }
 
-/// `dir` if given (must be an existing directory), else the default download directory.
+/// `dir` if given (a full path; created if missing), else the default download directory.
 async fn target_dir(dir: Option<String>, settings: &SettingsState) -> CmdResult<PathBuf> {
     let dir = match dir.filter(|d| !d.trim().is_empty()) {
-        Some(d) => PathBuf::from(d),
+        // A relative path would land wherever the app happens to run.
+        Some(d) if !Path::new(d.trim()).is_absolute() => {
+            return Err(CommandError::new("invalid", format!("download folder must be a full path: {d}")));
+        }
+        Some(d) => PathBuf::from(d.trim()),
         None => settings.settings.lock().await.default_download_dir.clone(),
     };
     ensure_dir(&dir)?;

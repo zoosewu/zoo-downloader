@@ -27,6 +27,7 @@ import type { ExtensionSetup } from './bindings/ExtensionSetup';
 import type { UrlInfo } from './bindings/UrlInfo';
 import type { UserLocale } from './bindings/UserLocale';
 import type { TrayLabels } from './bindings/TrayLabels';
+import type { NotificationLabels } from './bindings/NotificationLabels';
 
 export type { AppSettings } from './bindings/AppSettings';
 export type { AddItem } from './bindings/AddItem';
@@ -172,6 +173,8 @@ export const backend = {
     prepareUpdate: () => call<null>('app_prepare_update'),
     /** The tray menu in the page's language. */
     setTrayLabels: (labels: TrayLabels) => call<null>('app_set_tray_labels', { labels }),
+    /** The system notifications in the page's language. */
+    setNotificationLabels: (labels: NotificationLabels) => call<null>('app_set_notification_labels', { labels }),
   },
   locales: {
     /** The user's language files (`<app data>/locales/<code>.json`), unparsed. */
@@ -248,6 +251,8 @@ export const backend = {
     onClipboardLink: (handler: (url: string) => void) => subscribe('clipboard-link', handler),
     /** Links are waiting for the add window (`addWindow.take`). */
     onAddItemsReady: (handler: () => void) => subscribe<null>('add-items-ready', () => handler()),
+    /** A notification about this task was clicked; the window is already shown. */
+    onFocusTask: (handler: (id: TaskId) => void) => subscribe('focus-task', handler),
   },
 };
 

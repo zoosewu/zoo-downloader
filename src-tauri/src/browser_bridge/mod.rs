@@ -117,9 +117,10 @@ async fn handle(app: &AppHandle, request: Request) -> Response {
             log::info!("download added by the browser extension");
             let headers = add.headers();
             // The Referer is the page the link is on: kept as the download's source.
-            let AddDownload { url, filename, referer: page_url, .. } = add;
+            let AddDownload { url, filename, referer: page_url, ask, .. } = add;
             let (downloads, settings) = (app.state::<Downloads>(), app.state::<SettingsState>());
-            let Some(file) = urls::starts_at_once(&url, &app.state::<SiteModules>(), &settings).await else {
+            let at_once = if ask { None } else { urls::starts_at_once(&url, &app.state::<SiteModules>(), &settings).await };
+            let Some(file) = at_once else {
                 // The user checks it first, with the browser's headers kept.
                 return match add_window::open(app, vec![AddItem { url, filename, headers, page_url }]).await {
                     Ok(()) => Response::ok(None),

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   addRequest,
   createMenu,
+  MENU_ASK_ID,
   createTakeover,
   errorText,
   onMenuClick,
@@ -149,8 +150,15 @@ describe('context menu', () => {
     const chrome = fakeChrome();
     createMenu(chrome);
     expect(chrome.contextMenus.removeAll).toHaveBeenCalledOnce();
-    expect(chrome.contextMenus.create).toHaveBeenCalledOnce();
+    expect(chrome.contextMenus.create).toHaveBeenCalledTimes(2);
     expect(chrome.contextMenus.create.mock.calls[0][0]).toMatchObject({ id: MENU_ID, contexts: ['link', 'image', 'video', 'audio'] });
+    expect(chrome.contextMenus.create.mock.calls[1][0]).toMatchObject({ id: MENU_ASK_ID, contexts: ['link', 'image', 'video', 'audio'] });
+  });
+
+  test('"save with" asks the app for the add window', async () => {
+    const chrome = fakeChrome();
+    await onMenuClick(chrome, { menuItemId: MENU_ASK_ID, linkUrl: 'https://a/f.zip', pageUrl: 'https://a/page' }, { incognito: false }, 'UA');
+    expect(chrome.sent[0].message).toMatchObject({ type: 'add', url: 'https://a/f.zip', ask: true });
   });
 
   test('sends the link with the page as referer and flashes the badge', async () => {

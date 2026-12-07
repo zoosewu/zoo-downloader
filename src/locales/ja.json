@@ -134,7 +134,7 @@
     "selectPath": "フォルダを選択",
     "maxConcurrent": "同時ダウンロード数",
     "maxThreads": "ダウンロードごとの接続数",
-    "notifications": "ダウンロード完了時に通知",
+    "notifications": "通知",
     "language": "言語",
     "languageSystem": "システムに合わせる",
     "languageFolder": "カスタム言語：言語フォルダーを開き、_template.json にならって <言語コード>.json を追加",
@@ -207,7 +207,12 @@
     },
     "fileHelp": "設定を JSON ファイルに保存、またはファイルから読み込みます。",
     "resetHelp": "カテゴリ、モジュール、プロキシはそのままです。",
-    "reset": "戻す"
+    "reset": "戻す",
+    "notify": {
+      "off": "オフ",
+      "finished": "完了・失敗時",
+      "all": "開始・完了・失敗時"
+    }
   },
   "modules": {
     "needsNewerApp": "{{version}} には新しい Zoo Downloader が必要",
@@ -372,7 +377,12 @@
     "readingShare": "共有の内容を読み込み中…",
     "shareFiles": "{{count}} 個のファイル · {{size}}",
     "keepFolders": "フォルダー構成を保つ",
-    "selectFiles": "すべて選択"
+    "selectFiles": "すべて選択",
+    "pathProblem": {
+      "empty": "保存先を入力してください",
+      "notAbsolute": "D:\\Downloads のような完全なパスを入力してください",
+      "invalidChars": "パスに < > : \" | ? * は使えません"
+    }
   },
   "update": {
     "available": "新しいバージョン {{version}} があります",
@@ -416,5 +426,11 @@
     "issues": "問題を報告",
     "license": "ライセンス：{{license}}",
     "otherProjects": "作者のほかのプロジェクト"
+  },
+  "notify": {
+    "completed": "ダウンロード完了",
+    "failed": "ダウンロード失敗",
+    "started": "ダウンロード開始",
+    "startedMany": "{{n}} 件のダウンロードを開始しました"
   }
 }

@@ -22,6 +22,10 @@ autoStartBrowser: boolean,
  */
 autoStartCopied: boolean, enableNotifications: boolean, 
 /**
+ * Also when a download starts and will take a while (needs `enable_notifications`).
+ */
+notifyStart: boolean, 
+/**
  * A tray icon; closing the window then hides it there instead of quitting.
  */
 enableSystemTray: boolean, 

@@ -8,6 +8,9 @@
   "menuDownload": {
     "message": "Download with Zoo Downloader"
   },
+  "menuSaveAs": {
+    "message": "Save with Zoo Downloader…"
+  },
   "takeover": {
     "message": "Take over browser downloads"
   },

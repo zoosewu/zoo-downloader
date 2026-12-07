@@ -8,6 +8,9 @@
   "menuDownload": {
     "message": "Zoo Downloader でダウンロード"
   },
+  "menuSaveAs": {
+    "message": "Zoo Downloader で名前を付けて保存…"
+  },
   "takeover": {
     "message": "ブラウザのダウンロードを引き継ぐ"
   },

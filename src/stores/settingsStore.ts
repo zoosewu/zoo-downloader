@@ -18,6 +18,7 @@ const defaultSettings: AppSettings = {
   autoStartBrowser: true,
   autoStartCopied: true,
   enableNotifications: true,
+  notifyStart: true,
   enableSystemTray: true,
   launchAtStartup: true,
   startInTray: true,

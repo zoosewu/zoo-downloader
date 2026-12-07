@@ -49,6 +49,7 @@ Zoo Downloader（shell 的 browser_bridge 模組）
   "referer": "https://…", "userAgent": "Mozilla/5.0 …", "cookie": "a=1; b=2" }
 ```
 
+- `ask: true`：使用者選了右鍵「用 Zoo Downloader 另存…」，app 一律打開新增視窗（不看自動下載的設定），讓使用者選存放位置；省略為 `false`。舊版 app 會忽略它（照自動下載的設定）。
 - `filename`、`referer`、`userAgent`、`cookie` 都可省略。`filename` 只是建議，app 仍會清理（只取 basename、拒絕 `..`）。
 - app 把 `referer`、`userAgent`、`cookie` 轉成任務的 `headers`（`Referer`、`User-Agent`、`Cookie`），走 zoo-core 既有的 header 檢查。
 - 下載到設定的預設目錄，立即開始（遵守同時下載上限）。
@@ -84,7 +85,7 @@ MV3，純 JavaScript ES module（不需建置），可測的邏輯放在獨立�
   - 無 `content_scripts`
   - 固定 `key`
   - 圖示由 app 圖示產生 16/32/48/128
-- **右鍵選單**：`contexts: link, image, video, audio`，在 `runtime.onInstalled` 建立一次（修正重複建立）。送出：網址是 `linkUrl` 或 `srcUrl`，Referer 是分頁網址，User-Agent 是 `navigator.userAgent`，再附上 Cookie。
+- **右鍵選單**：兩項，「用 Zoo Downloader 下載」照自動下載的設定、「用 Zoo Downloader 另存…」帶 `ask`（2026-12-07：擴充分辨不出瀏覽器的「另存連結」，所以另開一項）。`contexts: link, image, video, audio`，在 `runtime.onInstalled` 建立一次（修正重複建立）。送出：網址是 `linkUrl` 或 `srcUrl`，Referer 是分頁網址，User-Agent 是 `navigator.userAgent`，再附上 Cookie。
   - 成功：工具列圖示 badge 顯示 ✓ 兩秒。
   - 失敗：系統通知，說明原因（app 未安裝、版本不合、網址或 header 無效）。
 - **接管下載**：

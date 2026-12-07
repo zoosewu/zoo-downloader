@@ -134,7 +134,7 @@
     "selectPath": "Select Folder",
     "maxConcurrent": "Downloads at once",
     "maxThreads": "Connections per download",
-    "notifications": "Notify when a download finishes",
+    "notifications": "Notifications",
     "language": "Language",
     "languageSystem": "Follow the system",
     "languageFolder": "Custom languages: open the language folder and add <language code>.json, following _template.json",
@@ -207,7 +207,12 @@
     },
     "fileHelp": "Save the settings as a JSON file, or load them from one.",
     "resetHelp": "Categories, modules and proxies are kept.",
-    "reset": "Restore"
+    "reset": "Restore",
+    "notify": {
+      "off": "Off",
+      "finished": "When a download finishes or fails",
+      "all": "When a download starts, finishes or fails"
+    }
   },
   "proxy": {
     "mode": {
@@ -372,7 +377,12 @@
     "readingShare": "Reading the share…",
     "shareFiles": "{{count}} files · {{size}}",
     "keepFolders": "Keep folders",
-    "selectFiles": "Select all"
+    "selectFiles": "Select all",
+    "pathProblem": {
+      "empty": "Enter a folder",
+      "notAbsolute": "Enter a full path, such as D:\\Downloads",
+      "invalidChars": "A path cannot contain < > : \" | ? *"
+    }
   },
   "update": {
     "available": "Version {{version}} is available",
@@ -416,5 +426,11 @@
     "issues": "Report a problem",
     "license": "License: {{license}}",
     "otherProjects": "More by the author"
+  },
+  "notify": {
+    "completed": "Download complete",
+    "failed": "Download failed",
+    "started": "Download started",
+    "startedMany": "Started {{n}} downloads"
   }
 }

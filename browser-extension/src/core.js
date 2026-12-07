@@ -4,6 +4,8 @@
 export const HOST = 'com.zoo.downloader';
 export const PROTOCOL = 1;
 export const MENU_ID = 'zoo-download';
+/** "Save with Zoo Downloader…": always the app's add window, to choose where. */
+export const MENU_ASK_ID = 'zoo-download-ask';
 export const TAKEOVER_TIMEOUT_MS = 15_000;
 // A URL the app refused is left to the browser for this long, so retrying it in the browser works.
 export const FALLBACK_MS = 60_000;
@@ -47,8 +49,9 @@ async function cookieStore(chrome, { tabId, incognito }) {
  * own store (InPrivate has a separate one). The extension runs in InPrivate windows only when
  * the user allows it there; then it works the same as in other windows.
  */
-export async function addRequest(chrome, { url, filename, referer, userAgent, tabId, incognito }) {
+export async function addRequest(chrome, { url, filename, referer, userAgent, tabId, incognito, ask }) {
   const request = { type: 'add', url };
+  if (ask) request.ask = true;
   if (filename) request.filename = filename;
   if (referer) request.referer = referer;
   if (userAgent) request.userAgent = userAgent;
@@ -75,18 +78,17 @@ export function errorText(chrome, answer) {
 
 export function createMenu(chrome) {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: MENU_ID,
-      title: chrome.i18n.getMessage('menuDownload'),
-      contexts: ['link', 'image', 'video', 'audio'],
-    });
+    const contexts = ['link', 'image', 'video', 'audio'];
+    chrome.contextMenus.create({ id: MENU_ID, title: chrome.i18n.getMessage('menuDownload'), contexts });
+    chrome.contextMenus.create({ id: MENU_ASK_ID, title: chrome.i18n.getMessage('menuSaveAs'), contexts });
   });
 }
 
 export async function onMenuClick(chrome, info, tab, userAgent) {
   const url = info.linkUrl || info.srcUrl;
-  if (info.menuItemId !== MENU_ID || !url) return;
+  if ((info.menuItemId !== MENU_ID && info.menuItemId !== MENU_ASK_ID) || !url) return;
   const request = await addRequest(chrome, {
+    ask: info.menuItemId === MENU_ASK_ID,
     url,
     referer: info.frameUrl || info.pageUrl,
     userAgent,

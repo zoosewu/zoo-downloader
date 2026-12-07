@@ -4,7 +4,8 @@
 import { atom } from 'jotai';
 import { selectAtom } from 'jotai/utils';
 import type { Task, TaskId } from '../backend';
-import { tasksByIdAtom, orderedIds, type TaskMap } from './downloadStore';
+import { tasksByIdAtom, orderedIds, selectionAtom, type TaskMap } from './downloadStore';
+import { currentPageAtom } from './navigationStore';
 import { settingsAtom } from './settingsStore';
 
 export const STATUS_VIEWS = ['all', 'running', 'waiting', 'paused', 'completed', 'failed', 'cancelled'] as const;
@@ -107,3 +108,17 @@ const sameCounts = (a: ViewCounts, b: ViewCounts) => {
 };
 /** Tasks per view, for the sidebar. */
 export const viewCountsAtom = selectAtom(tasksByIdAtom, countViews, sameCounts);
+
+/** The task the list should scroll to; `n` tells two requests for the same task apart. */
+export const revealAtom = atom<{ id: TaskId; n: number } | null>(null);
+
+/** Show one task: the main page, a view it is in ("All" when the current one hides it), and
+ * the task selected and scrolled to. */
+export const focusTaskAtom = atom(null, (get, set, id: TaskId) => {
+  const task = get(tasksByIdAtom)[id];
+  if (!task) return;
+  set(currentPageAtom, 'main');
+  if (!inView(task, get(viewAtom))) set(viewAtom, 'all');
+  set(selectionAtom, { ids: [id], anchor: id });
+  set(revealAtom, { id, n: (get(revealAtom)?.n ?? 0) + 1 });
+});

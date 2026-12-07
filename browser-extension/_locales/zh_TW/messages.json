@@ -8,6 +8,9 @@
   "menuDownload": {
     "message": "用 Zoo Downloader 下載"
   },
+  "menuSaveAs": {
+    "message": "用 Zoo Downloader 另存…"
+  },
   "takeover": {
     "message": "接管瀏覽器下載"
   },

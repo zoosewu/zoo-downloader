@@ -4,6 +4,7 @@ import { useSetAtom } from 'jotai';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { backend } from '../backend';
 import { applyEventAtom, mergeSnapshotAtom } from '../stores/downloadStore';
+import { focusTaskAtom } from '../stores/viewStore';
 
 /**
  * Subscribe first, then load the full list, so nothing that happens in between is missed;
@@ -12,6 +13,7 @@ import { applyEventAtom, mergeSnapshotAtom } from '../stores/downloadStore';
 export function useDownloadSync(ready: boolean) {
   const applyEvent = useSetAtom(applyEventAtom);
   const mergeSnapshot = useSetAtom(mergeSnapshotAtom);
+  const focusTask = useSetAtom(focusTaskAtom);
 
   useEffect(() => {
     if (!ready) return;
@@ -30,6 +32,8 @@ export function useDownloadSync(ready: boolean) {
       const subscriptions = await Promise.all([
         backend.events.onDownloadEvent(applyEvent),
         backend.events.onResync(refresh),
+        // A clicked notification: show its task.
+        backend.events.onFocusTask(focusTask),
       ]);
       // Unmounted while subscribing: release now instead of leaking the listeners.
       if (disposed) {
@@ -44,5 +48,5 @@ export function useDownloadSync(ready: boolean) {
       disposed = true;
       unlisten.forEach((u) => u());
     };
-  }, [ready, applyEvent, mergeSnapshot]);
+  }, [ready, applyEvent, mergeSnapshot, focusTask]);
 }

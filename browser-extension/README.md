@@ -2,7 +2,7 @@
 
 Chrome 與 Edge（Manifest V3）。設計與協定見 [docs/architecture/browser-extension.md](../docs/architecture/browser-extension.md)。
 
-- 右鍵「用 Zoo Downloader 下載」：連結、圖片、影片、音訊。附上網站的 Cookie、Referer 與 User-Agent。
+- 右鍵「用 Zoo Downloader 下載」：連結、圖片、影片、音訊。「用 Zoo Downloader 另存…」一律打開 app 的新增視窗，選擇存放位置。附上網站的 Cookie、Referer 與 User-Agent。
 - 接管瀏覽器下載（popup 開關，預設開）：app 接手的下載會從瀏覽器取消並移出下載紀錄；app 沒回應就留給瀏覽器。無痕視窗、`blob:`／`data:`／`file:` 網址與其他擴充發起的下載不接管。
 
 ## 安裝（開發人員模式）

@@ -40,6 +40,7 @@ import { useDownloadPath } from '../hooks/useDownloadPath';
 import { invoke } from '../utils/tauri';
 import { linksDropped, linksIn } from '../utils/links';
 import { formatBytes } from '../utils/downloadCalculations';
+import { pathProblem } from '../utils/paths';
 import HeaderFieldsEditor from './HeaderFieldsEditor';
 import { emptyHeaderFields, fromHeaderFields, type HeaderFields, type HeaderPairs } from '../utils/headers';
 
@@ -102,7 +103,9 @@ const hostOf = (url: string) => {
 const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ initial, onClose }) => {
   const { t } = useTranslation();
   const { categories } = useCategories();
-  const { path, openDirectoryPicker } = useDownloadPath();
+  // Typed or picked; only for this batch. A missing folder is created when downloading.
+  const { path, setPath, openDirectoryPicker } = useDownloadPath();
+  const problem = pathProblem(path);
   const [rows, setRows] = useState<Row[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [keepFolders, setKeepFolders] = useState(true);
@@ -283,7 +286,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
           url: row.url,
           // A name the user left alone may still be replaced by the server's or the module's.
           filename: row.filenameEdited ? row.filename.trim() || null : null,
-          dir: path,
+          dir: path.trim(),
           start: how,
           headers: mergeHeaders(row.headers, extra),
           tags: row.tagsEdited ? row.tags : null,
@@ -498,8 +501,15 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
         <Typography variant="body2" color="text.secondary">
           {t('addWindow.saveTo')}
         </Typography>
-        <Box sx={{ display: 'flex', gap: 0.75 }}>
-          <TextField value={path} fullWidth slotProps={{ input: { readOnly: true } }} />
+        <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'flex-start' }}>
+          <TextField
+            value={path}
+            fullWidth
+            onChange={(e) => setPath(e.target.value)}
+            error={!!problem}
+            helperText={problem && t(`addWindow.pathProblem.${problem}`)}
+            slotProps={{ htmlInput: { spellCheck: false, 'aria-label': t('addWindow.saveTo') } }}
+          />
           <Button color="inherit" startIcon={<FolderIcon fontSize="small" />} onClick={openDirectoryPicker}>
             {t('common.browse')}
           </Button>
@@ -547,7 +557,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
           <Button color="inherit" onClick={close}>
             {t('common.cancel')}
           </Button>
-          <Button variant="contained" onClick={submit} disabled={adding || toAdd === 0 || rows.some((r) => r.listing) || (start === 'at' && !scheduleAt)}>
+          <Button variant="contained" onClick={submit} disabled={adding || toAdd === 0 || !!problem || rows.some((r) => r.listing) || (start === 'at' && !scheduleAt)}>
             {t('addWindow.addAll')}
           </Button>
         </Box>

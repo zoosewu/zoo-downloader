@@ -134,7 +134,7 @@
     "selectPath": "選擇資料夾",
     "maxConcurrent": "同時下載數",
     "maxThreads": "每個下載的連線數",
-    "notifications": "下載完成時通知",
+    "notifications": "通知",
     "language": "語言",
     "languageSystem": "跟隨系統",
     "languageFolder": "自訂語言：開啟語言資料夾，照 _template.json 新增 <語言代碼>.json",
@@ -207,7 +207,12 @@
     },
     "fileHelp": "把設定存成 JSON 檔，或從檔案載入。",
     "resetHelp": "分類、模組與代理清單不受影響。",
-    "reset": "重設"
+    "reset": "重設",
+    "notify": {
+      "off": "關閉",
+      "finished": "完成與失敗時",
+      "all": "開始、完成與失敗時"
+    }
   },
   "proxy": {
     "mode": {
@@ -372,7 +377,12 @@
     "readingShare": "正在讀取分享內容…",
     "shareFiles": "{{count}} 個檔案 · {{size}}",
     "keepFolders": "保留資料夾結構",
-    "selectFiles": "全選"
+    "selectFiles": "全選",
+    "pathProblem": {
+      "empty": "請輸入存放位置",
+      "notAbsolute": "請輸入完整路徑，例如 D:\\Downloads",
+      "invalidChars": "路徑不能包含 < > : \" | ? *"
+    }
   },
   "update": {
     "available": "有新版本 {{version}}",
@@ -416,5 +426,11 @@
     "issues": "回報問題",
     "license": "授權 {{license}}",
     "otherProjects": "作者的其他專案"
+  },
+  "notify": {
+    "completed": "下載完成",
+    "failed": "下載失敗",
+    "started": "開始下載",
+    "startedMany": "開始下載 {{n}} 個檔案"
   }
 }
