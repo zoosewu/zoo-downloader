@@ -25,6 +25,10 @@ regex = "1"
 aes = "0.8"
 ctr = "0.9"
 
+[target.'cfg(windows)'.dependencies]
+# Sparse part files (FSCTL_SET_SPARSE). 0.61: the version already in the lock file.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_IO", "Win32_System_Ioctl"] }
+
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["sync", "time", "rt", "macros", "rt-multi-thread", "test-util", "net", "io-util"] }

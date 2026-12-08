@@ -338,7 +338,8 @@ async fn added_later_waits_for_resume_and_bulk_controls_work() {
     let cleared = m.clear_finished().await.unwrap();
     assert_eq!(cleared.len(), 2);
     assert!(m.list().await.unwrap().is_empty());
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "clearing keeps finished files");
+    let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names.len(), 2, "clearing keeps finished files: {names:?}");
 }
 
 #[tokio::test]

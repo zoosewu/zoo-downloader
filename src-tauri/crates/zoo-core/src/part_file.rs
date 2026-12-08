@@ -6,7 +6,11 @@
 //! files to merge and no way for bookkeeping and data to disagree.
 //!
 //! Durability rule: the sidecar is only written after the data it describes has been
-//! synced, so a crash can lose progress but never mark unwritten bytes as done.
+//! synced, so a crash can lose progress but never mark unwritten bytes as done. When to
+//! flush is the writer's call (`writer::PartWriter` checkpoints every few seconds).
+//!
+//! On Windows a file of known size is sparse: NTFS would otherwise fill everything before a
+//! write far into the file with zeros first (seconds per gigabyte on a hard disk).
 
 use crate::store::write_atomic;
 use serde::{Deserialize, Serialize};
@@ -15,10 +19,6 @@ use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
-
-const FLUSH_INTERVAL: Duration = Duration::from_secs(1);
-const FLUSH_BYTES: u64 = 8 * 1024 * 1024;
 
 /// What the server said about the resource. Resume is only safe if all of it still matches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,12 +33,6 @@ pub struct Validator {
 struct Sidecar {
     validator: Validator,
     done: RangeSet,
-}
-
-struct State {
-    done: RangeSet,
-    last_flush: Instant,
-    unflushed: u64,
 }
 
 /// What a previous attempt left at a part file's path.
@@ -60,10 +54,9 @@ pub struct PartFile {
     path: PathBuf,
     file: File,
     validator: Validator,
-    state: Mutex<State>,
-    /// Serializes flushes: the connections of a download share one record and its temp file.
+    done: Mutex<RangeSet>,
+    /// Serializes flushes: one record and one temp file per part file.
     flushing: Mutex<()>,
-    auto_flush: bool,
 }
 
 impl PartFile {
@@ -76,6 +69,11 @@ impl PartFile {
             .truncate(true)
             .open(&path)?;
         if let Some(size) = validator.size {
+            #[cfg(windows)]
+            if let Err(e) = make_sparse(&file) {
+                // FAT and exFAT have no sparse files: filled as before.
+                log::debug!("{} is not sparse: {e}", path.display());
+            }
             file.set_len(size)?;
         }
         let part = Self::with_state(path, file, validator, RangeSet::default());
@@ -133,28 +131,25 @@ impl PartFile {
     }
 
     fn with_state(path: PathBuf, file: File, validator: Validator, done: RangeSet) -> Self {
-        Self {
-            path,
-            file,
-            validator,
-            state: Mutex::new(State { done, last_flush: Instant::now(), unflushed: 0 }),
-            flushing: Mutex::new(()),
-            auto_flush: true,
-        }
+        Self { path, file, validator, done: Mutex::new(done), flushing: Mutex::new(()) }
     }
 
-    /// Only explicit `flush` calls persist progress; lets tests model "not flushed yet" without timing.
+    /// The same part file, unable to write: for disk-error tests.
     #[cfg(test)]
-    fn without_auto_flush(mut self) -> Self {
-        self.auto_flush = false;
+    pub(crate) fn read_only_for_test(mut self) -> Self {
+        self.file = OpenOptions::new().read(true).open(&self.path).unwrap();
         self
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     pub fn size(&self) -> Option<u64> {
         self.validator.size
     }
 
-    /// Write `buf` at `offset` and record it as done. Persists the record periodically.
+    /// Write `buf` at `offset` and count it as done; recorded by the next `flush`.
     pub fn write_at(&self, offset: u64, buf: &[u8]) -> io::Result<()> {
         if let Some(size) = self.validator.size {
             if offset + buf.len() as u64 > size {
@@ -165,16 +160,7 @@ impl PartFile {
             }
         }
         write_all_at(&self.file, buf, offset)?;
-
-        let due = {
-            let mut st = self.state.lock().unwrap();
-            st.done.insert(offset..offset + buf.len() as u64);
-            st.unflushed += buf.len() as u64;
-            self.auto_flush && (st.unflushed >= FLUSH_BYTES || st.last_flush.elapsed() >= FLUSH_INTERVAL)
-        };
-        if due {
-            self.flush()?;
-        }
+        self.done.lock().unwrap().insert(offset..offset + buf.len() as u64);
         Ok(())
     }
 
@@ -182,24 +168,25 @@ impl PartFile {
     pub fn flush(&self) -> io::Result<()> {
         // Held to the end, so a later flush always writes a later snapshot.
         let _flushing = self.flushing.lock().unwrap();
+        // Only what was written before the sync is recorded.
+        let done = self.done.lock().unwrap().clone();
         self.file.sync_data()?;
-        let sidecar = {
-            let mut st = self.state.lock().unwrap();
-            st.last_flush = Instant::now();
-            st.unflushed = 0;
-            Sidecar { validator: self.validator.clone(), done: st.done.clone() }
-        };
+        let sidecar = Sidecar { validator: self.validator.clone(), done };
         let bytes = serde_json::to_vec(&sidecar).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         write_atomic(&sidecar_path(&self.path), &bytes)
     }
 
+    pub(crate) fn done_set(&self) -> RangeSet {
+        self.done.lock().unwrap().clone()
+    }
+
     pub fn downloaded(&self) -> u64 {
-        self.state.lock().unwrap().done.covered()
+        self.done.lock().unwrap().covered()
     }
 
     /// Finished byte ranges `[start, end)`, sorted.
     pub fn done_ranges(&self) -> Vec<(u64, u64)> {
-        self.state.lock().unwrap().done.0.clone()
+        self.done.lock().unwrap().0.clone()
     }
 
     /// Size and finished ranges recorded for the part file at `path`, without opening it.
@@ -213,14 +200,14 @@ impl PartFile {
     /// Byte ranges still to fetch. Empty for unknown-size files (they are never resumed).
     pub fn missing(&self) -> Vec<Range<u64>> {
         match self.validator.size {
-            Some(size) => self.state.lock().unwrap().done.gaps(size),
+            Some(size) => self.done.lock().unwrap().gaps(size),
             None => Vec::new(),
         }
     }
 
     pub fn is_complete(&self) -> bool {
         match self.validator.size {
-            Some(size) => self.state.lock().unwrap().done.gaps(size).is_empty(),
+            Some(size) => self.done.lock().unwrap().gaps(size).is_empty(),
             // Unknown size: complete when the stream ended, which only the caller knows.
             None => true,
         }
@@ -242,8 +229,15 @@ impl PartFile {
         let Self { path, file, .. } = self;
         drop(file);
 
-        let target = crate::naming::available_path(dir, name);
-        std::fs::rename(&path, &target)?;
+        let target = {
+            // Choosing a free name and taking it is one step: downloads of the same name that
+            // finish together (on blocking threads) must not both pick it, as rename replaces.
+            static NAMING: Mutex<()> = Mutex::new(());
+            let _naming = NAMING.lock().unwrap_or_else(|e| e.into_inner());
+            let target = crate::naming::available_path(dir, name);
+            std::fs::rename(&path, &target)?;
+            target
+        };
         remove_if_exists(&sidecar_path(&path))?;
         Ok(target)
     }
@@ -265,6 +259,32 @@ fn remove_if_exists(path: &Path) -> io::Result<()> {
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
+    }
+}
+
+/// Mark `file` sparse (`FSCTL_SET_SPARSE`; no input buffer means "set").
+#[cfg(windows)]
+fn make_sparse(file: &File) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::{Ioctl::FSCTL_SET_SPARSE, IO::DeviceIoControl};
+    let mut returned = 0u32;
+    // SAFETY: a valid handle owned by `file`, no buffers, a synchronous call.
+    let ok = unsafe {
+        DeviceIoControl(
+            file.as_raw_handle(),
+            FSCTL_SET_SPARSE,
+            std::ptr::null(),
+            0,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
     }
 }
 
@@ -314,10 +334,14 @@ fn write_all_at(file: &File, mut buf: &[u8], mut offset: u64) -> io::Result<()> 
 
 /// Sorted, non-overlapping, non-adjacent half-open byte ranges.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct RangeSet(Vec<(u64, u64)>);
+pub(crate) struct RangeSet(Vec<(u64, u64)>);
 
 impl RangeSet {
-    fn insert(&mut self, r: Range<u64>) {
+    pub(crate) fn ranges(&self) -> &[(u64, u64)] {
+        &self.0
+    }
+
+    pub(crate) fn insert(&mut self, r: Range<u64>) {
         if r.is_empty() {
             return;
         }
@@ -400,7 +424,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("f.bin"), b"existing").unwrap();
 
-        let part = PartFile::create(dir.path().join("f.part"), validator(Some(4))).unwrap().without_auto_flush();
+        let part = PartFile::create(dir.path().join("f.part"), validator(Some(4))).unwrap();
         part.write_at(0, b"ab").unwrap();
         let part = match part.finalize(dir.path(), "f.bin") {
             Err(e) => {
@@ -510,7 +534,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("f.part");
         {
-            let part = PartFile::create(path.clone(), validator(Some(8))).unwrap().without_auto_flush();
+            let part = PartFile::create(path.clone(), validator(Some(8))).unwrap();
             part.write_at(0, b"abcd").unwrap(); // written but never flushed
         }
         let resumed = PartFile::resume(path, &validator(Some(8))).unwrap().unwrap();
@@ -534,6 +558,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let part = PartFile::create(dir.path().join("f.part"), validator(Some(4))).unwrap();
         assert_eq!(part.write_at(2, b"abc").unwrap_err().kind(), io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn downloads_of_one_name_finishing_together_keep_both_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let threads: Vec<_> = (0..8u8)
+            .map(|n| {
+                let part = PartFile::create(dir.path().join(format!("{n}.part")), validator(Some(1))).unwrap();
+                part.write_at(0, &[n]).unwrap();
+                let dir = dir.path().to_path_buf();
+                std::thread::spawn(move || part.finalize(&dir, "f.bin").unwrap())
+            })
+            .collect();
+        let mut contents: Vec<u8> = threads.into_iter().map(|t| std::fs::read(t.join().unwrap()).unwrap()[0]).collect();
+        contents.sort();
+        assert_eq!(contents, (0..8).collect::<Vec<u8>>());
     }
 
     #[test]

@@ -55,7 +55,7 @@ fn no_leftovers(dir: &Path) {
 }
 
 #[tokio::test]
-async fn every_connection_streams_a_range_of_its_own() {
+async fn connections_fetch_the_file_from_the_front_a_block_at_a_time() {
     let fx = Fixture::start().await;
     let dir = tempfile::tempdir().unwrap();
     let size = 1000 * KB + 123;
@@ -66,9 +66,14 @@ async fn every_connection_streams_a_range_of_its_own() {
     assert_file(&out, size);
     assert_eq!(c.progress.downloaded(), size);
     assert_eq!(c.progress.total(), Some(size));
-    // One request per connection (plus a few for ranges split off at the end), not one per piece.
     let ranged: Vec<_> = fx.requests().iter().filter_map(|r| r.range.clone()).filter(|v| v != "bytes=0-0").collect();
-    assert!((4..=8).contains(&ranged.len()), "{ranged:?}");
+    // The first blocks (`min_split` each) go out in file order...
+    let first: Vec<_> = (0..4).map(|i| format!("bytes={}-{}", i * 64 * KB, (i + 1) * 64 * KB - 1)).collect();
+    let mut started = ranged[..4].to_vec();
+    started.sort_by_key(|v| v[6..].split('-').next().unwrap().parse::<u64>().unwrap());
+    assert_eq!(started, first);
+    // ...and a request covers a block, never a single 16 KB chunk.
+    assert!(ranged.len() <= (size / (64 * KB)) as usize, "{ranged:?}");
     no_leftovers(dir.path());
 }
 
@@ -327,4 +332,25 @@ async fn a_resumed_encrypted_file_is_checked_against_its_decrypted_bytes() {
     fx.set_etag("v2");
     let out = transfer::run(&encrypted(2), &ctx(None)).await.unwrap();
     assert!(std::fs::read(&out).unwrap() == decrypted(size), "content mismatch");
+}
+
+/// Disk throughput of a ranged download from the local fixture (the network is not the limit),
+/// or from `ZOO_BENCH_URL`:
+/// `ZOO_BENCH_DIR=E:\tmp ZOO_BENCH_MB=1024 cargo test --release -p zoo-core --test transfer bench -- --ignored --nocapture`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn bench_disk_throughput() {
+    let dir = PathBuf::from(std::env::var("ZOO_BENCH_DIR").expect("ZOO_BENCH_DIR"));
+    let mb: u64 = std::env::var("ZOO_BENCH_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(1024);
+    let fx = Fixture::start().await;
+    let url = std::env::var("ZOO_BENCH_URL").unwrap_or_else(|_| fx.url(&format!("/file/{}", mb * KB * KB)));
+    let dir = tempfile::tempdir_in(dir).unwrap();
+    let mut spec = spec(dir.path(), url, 8);
+    spec.min_split = 4 * KB * KB;
+    let c = ctx(None);
+    let started = Instant::now();
+    let out = transfer::run(&spec, &c).await.unwrap();
+    let secs = started.elapsed().as_secs_f64();
+    let mb = std::fs::metadata(out).unwrap().len() as f64 / (KB * KB) as f64;
+    println!("{mb:.0} MB in {secs:.1} s = {:.1} MB/s", mb / secs);
 }

@@ -17,6 +17,7 @@ pub mod resolve;
 pub mod store;
 pub mod task;
 pub mod transfer;
+pub mod writer;
 
 pub use category::{Category, Classifier};
 pub use error::CoreError;

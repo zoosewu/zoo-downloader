@@ -285,3 +285,20 @@ MEGA 檔案在伺服器上是密文（AES-128-CTR，金鑰在連結 `#` 後面�
 - [x] 網頁：`site/v1/zoo-downloader.js`（`zoo-install`、`zoo-add-source`、`zoo-catalog`）、`/open/` 轉址頁、徽章、範本、開發者說明頁，`pages.yml`
 - [x] 測試：Rust 與 JS 共用 `test-fixtures/deep-links.json`
 - [ ] 使用者：repo Settings → Pages → Source 設為 GitHub Actions；macOS 實測
+
+## 傳統硬碟下載慢（2026-12-08）
+
+E:（SMR 硬碟）下載 civitai 4 GB 檔只有 1–2 MB/s，curl 單條連線 30 MB/s。原因：連線在 async 執行緒上同步寫檔，每 1 秒／8 MB 做兩次 fsync（共用一把鎖），8 段互相遠離，NTFS 對寫到有效長度之後的位置先補零。
+
+- [x] 1. 寫入執行緒 `PartWriter`（`zoo-core/src/writer.rs`）：連線只把資料交給它（記憶體上限 64 MB，滿了連線非同步等待）；同一段累積到 4 MB 才寫，依位置排序寫出；寫入錯誤回報給下一次 `write` 與 `close`
+- [x] 2. 每 15 秒一次檢查點（寫完緩衝 → `sync_data` → 進度紀錄），暫停／停止／完成時也做；紀錄只含已寫回的範圍。`PartFile::write_at` 不再自動 flush
+- [x] 3. 分段改由前往後：連線依序領最前面的區塊（大小 = 該連線速度 × 10 秒，至少 `min_split`，最多剩餘量 ÷ 連線數），領完再切最忙的一半（原本的做法）
+- [x] 3b. Windows 的暫存檔設為稀疏檔（`FSCTL_SET_SPARSE`），寫到後面不必先補零；不支援的檔案系統（FAT、exFAT）照舊
+- [x] 檔案開啟、建立、完成改名移到 `spawn_blocking`
+- [x] 測試：檢查點前不會記錄未寫回的資料、緩衝滿時連線會等、寫入錯誤會讓下載失敗、區塊依序發出、既有的續傳與分段測試
+- [x] 同名下載同時完成會互相覆蓋（改名移到 blocking 執行緒後由測試抓到）：挑檔名與 rename 放在同一把鎖內
+- [x] 實測（`bench_disk_throughput`，release，8 條連線）
+  - 本機伺服器 1 GB：E:（HDD）15.6 → 33.9 MB/s，SSD 100 → 259 MB/s
+  - 本機伺服器 4 GB 到 E:：73 MB/s；同一時段純連續寫入 81 MB/s
+  - 真實 civitai 4 GB：E: 13.9 MB/s（原本 app 1.4–1.9），SSD 27.6 MB/s（網路上限）。E: 這次偏低，同一顆碟 1 GB 連續寫入曾量到 31.5、4 GB 量到 81，SMR 背景整理讓數字起伏很大
+- [ ] app 實測（dev app 下載大檔到 E:，暫停、繼續、關閉 app 後續傳）

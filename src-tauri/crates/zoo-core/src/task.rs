@@ -237,7 +237,8 @@ pub struct Config {
     /// `None` means unlimited.
     pub max_concurrent: Option<usize>,
     pub connections_per_task: usize,
-    /// The least a connection's range is split into (see `transfer::run_workers`).
+    /// The least a connection fetches at a time: its first block, and either half of a split
+    /// (see `transfer::run_workers`).
     pub min_split: u64,
     /// Bytes per second across all downloads; `None` means unlimited.
     pub speed_limit: Option<u64>,

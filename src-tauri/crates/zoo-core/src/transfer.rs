@@ -1,8 +1,11 @@
 //! One task's transfer: probe the server, fetch the missing bytes, finalize the file.
 //!
-//! Ranged mode (server honours `Range` and reports a size): the missing byte ranges of the
-//! part file are cut into segments and fetched by up to `connections` workers. Each segment
+//! Ranged mode (server honours `Range` and reports a size): up to `connections` workers take
+//! the missing bytes from the front of the file a block at a time (see `Plan`). Each block
 //! retries from where it stopped, so a dropped connection costs only the in-flight bytes.
+//!
+//! Connections never touch the disk: they hand their bytes to the part file's writer thread
+//! (`writer::PartWriter`), which also decides when progress is made durable.
 //!
 //! Stream mode (no range support or unknown size): one GET from byte 0; a failure restarts it.
 //!
@@ -15,11 +18,13 @@ use crate::error::CoreError;
 use crate::part_file::{PartFile, Previous, Validator};
 use crate::rate::RateLimiter;
 use crate::task::ActiveRange;
+use crate::writer::PartWriter;
 use futures_util::StreamExt;
 use reqwest::header::{CONTENT_DISPOSITION, CONTENT_RANGE, ETAG, LAST_MODIFIED, RANGE};
 use reqwest::{Response, StatusCode};
 use std::borrow::Cow;
 use std::future::Future;
+use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -93,8 +98,8 @@ impl RetryPolicy {
 pub struct Progress {
     downloaded: AtomicU64,
     total: AtomicU64,
-    /// The part file while a ranged transfer runs; `None` in stream mode or between attempts.
-    part: Mutex<Option<Arc<PartFile>>>,
+    /// The part file's writer while a ranged transfer runs; `None` in stream mode or between attempts.
+    writer: Mutex<Option<Arc<PartWriter>>>,
     /// Who fetches what while a ranged transfer runs.
     plan: Mutex<Option<Arc<Plan>>>,
 }
@@ -106,7 +111,7 @@ impl Default for Progress {
         Self {
             downloaded: AtomicU64::new(0),
             total: AtomicU64::new(UNKNOWN),
-            part: Mutex::new(None),
+            writer: Mutex::new(None),
             plan: Mutex::new(None),
         }
     }
@@ -123,13 +128,13 @@ impl Progress {
 
     /// Finished and in-flight ranges of a running ranged transfer; `None` in stream mode.
     pub fn segments(&self) -> Option<(Vec<(u64, u64)>, Vec<ActiveRange>)> {
-        let done = self.part.lock().unwrap().as_ref()?.done_ranges();
+        let done = self.writer.lock().unwrap().as_ref()?.received();
         let active = self.plan.lock().unwrap().as_ref().map(|plan| plan.active()).unwrap_or_default();
         Some((done, active))
     }
 
-    fn set_part(&self, part: Option<Arc<PartFile>>) {
-        *self.part.lock().unwrap() = part;
+    fn set_writer(&self, writer: Option<Arc<PartWriter>>) {
+        *self.writer.lock().unwrap() = writer;
         *self.plan.lock().unwrap() = None;
     }
 
@@ -309,37 +314,47 @@ impl From<std::io::Error> for SegmentError {
 }
 
 async fn ranged(spec: &TransferSpec, ctx: &Ctx, validator: Validator) -> Result<PathBuf, SegmentError> {
-    let part = match PartFile::open(spec.part_path.clone(), &validator)? {
-        Previous::Same(part) => part,
-        Previous::Unverified(part) => {
+    let path = spec.part_path.clone();
+    let part = match blocking(move || PartFile::open(path, &validator).map(|p| (p, validator))).await? {
+        (Previous::Same(part), _) => part,
+        (Previous::Unverified(part), _) => {
             verify(spec, ctx, &part).await?;
-            part.flush()?;
-            part
+            blocking(move || part.flush().map(|()| part)).await?
         }
-        Previous::Changed(why) => return Err(CoreError::SourceChanged(why).into()),
-        Previous::None => {
-            PartFile::discard(&spec.part_path)?;
-            PartFile::create(spec.part_path.clone(), validator)?
+        (Previous::Changed(why), _) => return Err(CoreError::SourceChanged(why).into()),
+        (Previous::None, validator) => {
+            let path = spec.part_path.clone();
+            blocking(move || {
+                PartFile::discard(&path)?;
+                PartFile::create(path, validator)
+            })
+            .await?
         }
     };
     ctx.progress.reset(part.downloaded(), part.size());
-    let part = Arc::new(part);
-    ctx.progress.set_part(Some(part.clone()));
-    let result = run_workers(spec, ctx, &part).await;
-    // Release the shared handle before flushing, finalizing or deleting the file.
-    ctx.progress.set_part(None);
+    let missing = part.missing();
+    let writer = Arc::new(PartWriter::start(part)?);
+    ctx.progress.set_writer(Some(writer.clone()));
+    let result = run_workers(spec, ctx, &writer, missing).await;
+    ctx.progress.set_writer(None);
     // Keep whatever was fetched for the next attempt, whether we failed or not.
-    part.flush()?;
+    let closed = writer.close().await;
     if let Err(e) = result {
         if matches!(e, SegmentError::RangeIgnored) {
-            drop(part);
-            PartFile::discard(&spec.part_path)?;
+            drop(closed);
+            let path = spec.part_path.clone();
+            blocking(move || PartFile::discard(&path)).await?;
         }
         return Err(e);
     }
+    let part = closed?;
+    let (dir, name) = (spec.dir.clone(), spec.name.clone());
+    Ok(blocking(move || part.finalize(&dir, &name)).await?)
+}
 
-    let part = Arc::try_unwrap(part).map_err(|_| CoreError::Protocol("part file still shared".into()))?;
-    Ok(part.finalize(&spec.dir, &spec.name)?)
+/// File system work that may wait on the disk (a sync, a rename), off the async threads.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> io::Result<T> + Send + 'static) -> io::Result<T> {
+    tokio::task::spawn_blocking(f).await.map_err(io::Error::other)?
 }
 
 const SAMPLES: u64 = 4;
@@ -406,24 +421,23 @@ fn samples(done: &[(u64, u64)]) -> Vec<Range<u64>> {
     out
 }
 
-/// Fetch every missing range of `part` with up to `spec.connections` workers.
+/// Fetch every missing range of the part file with up to `spec.connections` workers.
 ///
-/// Each worker streams a range of its own, so there are few requests and no idle round trip
-/// between pieces. A worker that runs out takes a range nobody holds (a gap of the part file, or
-/// one a failing connection gave up), else the second half of what the busiest worker has left,
+/// Workers take the missing bytes from the front of the file, a block at a time: a hard disk
+/// writes near one place instead of `connections` places far apart, and the file fills from its
+/// start. A block lasts `BLOCK_SECONDS` of the worker's own speed, so new requests are rare.
+/// When nothing is free, a worker takes the second half of what the busiest worker has left,
 /// when both halves are still worth a connection. All connections stay busy until the end.
-async fn run_workers(spec: &TransferSpec, ctx: &Ctx, part: &Arc<PartFile>) -> Result<(), SegmentError> {
+async fn run_workers(spec: &TransferSpec, ctx: &Ctx, writer: &Arc<PartWriter>, missing: Vec<Range<u64>>) -> Result<(), SegmentError> {
     let workers = spec.connections.max(1);
-    let plan = Arc::new(Plan::new(part.missing(), workers, spec.min_split));
+    let plan = Arc::new(Plan::new(missing, workers));
     ctx.progress.set_plan(Some(plan.clone()));
 
     let mut set = JoinSet::new();
     let spec = Arc::new(spec.clone());
     for id in 0..workers {
-        let (plan, part, ctx, spec) = (plan.clone(), part.clone(), ctx.clone(), spec.clone());
-        set.spawn(async move {
-            worker(id, &spec, &plan, &part, &ctx).await
-        });
+        let (plan, writer, ctx, spec) = (plan.clone(), writer.clone(), ctx.clone(), spec.clone());
+        set.spawn(async move { worker(id, &spec, &plan, &writer, &ctx).await });
     }
     let mut failure = None;
     while let Some(joined) = set.join_next().await {
@@ -440,15 +454,20 @@ async fn run_workers(spec: &TransferSpec, ctx: &Ctx, part: &Arc<PartFile>) -> Re
 /// its own speed: less is over before a new connection gets going.
 const SPLIT_SECONDS: f64 = 2.0;
 
+/// A block is this many seconds of the worker's own speed (at least `min_split`).
+const BLOCK_SECONDS: f64 = 10.0;
+
 /// Who fetches what. One lock for all of it: a range handed back is always taken by a worker
 /// that has not left yet, and a split never races the bytes it moves.
 struct Plan(Mutex<PlanState>);
 
 struct PlanState {
-    /// Ranges nobody holds.
+    /// Ranges nobody holds, in file order.
     free: Vec<Range<u64>>,
     /// What each worker has left (`start` is the next byte it writes), by worker index.
     slots: Vec<Option<Slot>>,
+    /// Each worker's speed over its last range (bytes/s); 0 before it has one.
+    speeds: Vec<f64>,
     /// Workers that have not left.
     workers: usize,
 }
@@ -469,34 +488,42 @@ impl Slot {
         let speed = if secs >= 1.0 { self.fetched as f64 / secs } else { 0.0 };
         min_split.max((speed * SPLIT_SECONDS) as u64)
     }
+
+    /// Its speed over the range; `None` before its first bytes.
+    fn speed(&self) -> Option<f64> {
+        let secs = self.since.elapsed().as_secs_f64();
+        (self.fetched > 0 && secs > 0.0).then(|| self.fetched as f64 / secs)
+    }
 }
 
 impl Plan {
-    /// `free` split up front into a range per worker (halving the largest while that leaves
-    /// `min_split` on each side), so no request starts out covering another worker's bytes.
-    fn new(mut free: Vec<Range<u64>>, workers: usize, min_split: u64) -> Self {
-        while free.len() < workers {
-            let Some(i) = (0..free.len()).max_by_key(|&i| free[i].end - free[i].start) else { break };
-            let range = free[i].clone();
-            if range.end - range.start < 2 * min_split.max(1) {
-                break;
-            }
-            let mid = range.start + (range.end - range.start) / 2;
-            free[i] = range.start..mid;
-            free.push(mid..range.end);
-        }
+    fn new(mut free: Vec<Range<u64>>, workers: usize) -> Self {
         free.sort_by_key(|r| r.start);
-        Plan(Mutex::new(PlanState { free, slots: (0..workers).map(|_| None).collect(), workers }))
+        let slots = (0..workers).map(|_| None).collect();
+        Plan(Mutex::new(PlanState { free, slots, speeds: vec![0.0; workers], workers }))
     }
 
     /// The next range for `worker`, and the worker it was split from with what that one keeps.
     /// `None`: nothing worth taking; the worker leaves.
     fn next(&self, worker: usize, min_split: u64) -> Option<(Range<u64>, Option<(usize, Range<u64>)>)> {
         let mut st = self.0.lock().unwrap();
-        // The largest free range; of equals, the first in the file.
-        let largest = (0..st.free.len()).max_by_key(|&i| (st.free[i].end - st.free[i].start, std::cmp::Reverse(st.free[i].start)));
-        let taken = if let Some(i) = largest {
-            Some((st.free.swap_remove(i), None))
+        if let Some(speed) = st.slots[worker].take().and_then(|slot| slot.speed()) {
+            st.speeds[worker] = speed;
+        }
+        let taken = if !st.free.is_empty() {
+            // A block from the first free bytes, leaving no sliver too small for a connection.
+            // At most a fair share of what is left, so the end needs few splits.
+            let fair = st.free.iter().map(|r| r.end - r.start).sum::<u64>() / st.workers.max(1) as u64;
+            let block = min_split.max(((st.speeds[worker] * BLOCK_SECONDS) as u64).min(fair)).max(1);
+            let first = &mut st.free[0];
+            let len = first.end - first.start;
+            let take = if len < block.saturating_add(min_split) { len } else { block };
+            let range = first.start..first.start + take;
+            first.start += take;
+            if first.is_empty() {
+                st.free.remove(0);
+            }
+            Some((range, None))
         } else {
             let busiest = (0..st.slots.len())
                 .filter_map(|i| st.slots[i].as_ref().map(|s| (i, s.left.end.saturating_sub(s.left.start))))
@@ -569,7 +596,8 @@ impl Plan {
         st.workers -= 1;
         if let Some(slot) = st.slots[worker].take() {
             if !slot.left.is_empty() {
-                st.free.push(slot.left);
+                let at = st.free.partition_point(|r| r.start < slot.left.start);
+                st.free.insert(at, slot.left);
             }
         }
         true
@@ -583,7 +611,7 @@ fn connection_refused(e: &CoreError) -> bool {
     matches!(e, CoreError::Http(_) | CoreError::Network(_) | CoreError::NoConnection(_))
 }
 
-async fn worker(id: usize, spec: &TransferSpec, plan: &Plan, part: &PartFile, ctx: &Ctx) -> Result<(), SegmentError> {
+async fn worker(id: usize, spec: &TransferSpec, plan: &Plan, writer: &PartWriter, ctx: &Ctx) -> Result<(), SegmentError> {
     while plan.next(id, spec.min_split).is_some() {
         let (retry, mut attempt) = (spec.retry, 0);
         loop {
@@ -593,7 +621,7 @@ async fn worker(id: usize, spec: &TransferSpec, plan: &Plan, part: &PartFile, ct
             }
             // Sites that refuse large ranges get several requests per range.
             let request = left.start..spec.max_request.map_or(left.end, |max| left.end.min(left.start + max.max(1)));
-            let (result, reached) = fetch_range(spec, request.clone(), part, ctx, plan, id).await;
+            let (result, reached) = fetch_range(spec, request.clone(), writer, ctx, plan, id).await;
             let e = match result {
                 Ok(()) => {
                     attempt = 0;
@@ -629,7 +657,7 @@ async fn worker(id: usize, spec: &TransferSpec, plan: &Plan, part: &PartFile, ct
 async fn fetch_range(
     spec: &TransferSpec,
     range: Range<u64>,
-    part: &PartFile,
+    writer: &PartWriter,
     ctx: &Ctx,
     plan: &Plan,
     worker: usize,
@@ -672,7 +700,7 @@ async fn fetch_range(
             let len = plan.claim(worker, offset, want) as usize;
             if len > 0 {
                 ctx.rate.acquire(len as u64).await;
-                part.write_at(offset, &spec.plain(offset, &chunk[..len]))?;
+                writer.write(offset, spec.plain(offset, &chunk[..len]).into_owned()).await?;
                 offset += len as u64;
                 ctx.progress.add(len as u64);
             }
@@ -701,29 +729,25 @@ async fn stream(spec: &TransferSpec, ctx: &Ctx, mut first: Option<Response>) -> 
             }
             let size = response.content_length();
             let validator = Validator { url: spec.origin.clone(), size, etag: None, last_modified: None };
-            PartFile::discard(&spec.part_path)?;
-            let part = PartFile::create(spec.part_path.clone(), validator)?;
+            let path = spec.part_path.clone();
+            let part = blocking(move || {
+                PartFile::discard(&path)?;
+                PartFile::create(path, validator)
+            })
+            .await?;
             ctx.progress.reset(0, size);
 
-            let mut offset = 0u64;
-            let mut body = response.bytes_stream();
-            loop {
-                let chunk = tokio::select! {
-                    _ = ctx.cancel.cancelled() => return Err(CoreError::Cancelled),
-                    next = body.next() => match next {
-                        Some(chunk) => chunk?,
-                        None => break,
-                    },
-                };
-                ctx.rate.acquire(chunk.len() as u64).await;
-                part.write_at(offset, &spec.plain(offset, &chunk))?;
-                offset += chunk.len() as u64;
-                ctx.progress.add(chunk.len() as u64);
-            }
+            let writer = PartWriter::start(part)?;
+            let streamed = stream_body(spec, ctx, response, &writer).await;
+            // Closed either way, so a retry can replace the file.
+            let closed = writer.close().await;
+            let offset = streamed?;
+            let part = closed?;
             if size.is_some_and(|s| offset != s) {
                 return Err(CoreError::Network(format!("connection closed at {offset} of {size:?} bytes")));
             }
-            Ok(part.finalize(&spec.dir, &spec.name)?)
+            let (dir, name) = (spec.dir.clone(), spec.name.clone());
+            Ok(blocking(move || part.finalize(&dir, &name)).await?)
         }
         .await;
 
@@ -734,6 +758,25 @@ async fn stream(spec: &TransferSpec, ctx: &Ctx, mut first: Option<Response>) -> 
             }
             other => return other,
         }
+    }
+}
+
+/// Hand the whole body to `writer`; returns how many bytes there were.
+async fn stream_body(spec: &TransferSpec, ctx: &Ctx, response: Response, writer: &PartWriter) -> Result<u64, CoreError> {
+    let mut offset = 0u64;
+    let mut body = response.bytes_stream();
+    loop {
+        let chunk = tokio::select! {
+            _ = ctx.cancel.cancelled() => return Err(CoreError::Cancelled),
+            next = body.next() => match next {
+                Some(chunk) => chunk?,
+                None => return Ok(offset),
+            },
+        };
+        ctx.rate.acquire(chunk.len() as u64).await;
+        writer.write(offset, spec.plain(offset, &chunk).into_owned()).await?;
+        offset += chunk.len() as u64;
+        ctx.progress.add(chunk.len() as u64);
     }
 }
 
@@ -811,35 +854,63 @@ mod tests {
     }
 
 
+    /// As if `worker` had fetched its last range at `speed` bytes/s.
+    fn set_speed(plan: &Plan, worker: usize, speed: f64) {
+        plan.0.lock().unwrap().speeds[worker] = speed;
+    }
+
     #[test]
-    fn ranges_are_shared_out_before_anyone_starts() {
-        let plan = Plan::new(vec![0..1000], 4, 100);
-        let mut got: Vec<_> = (0..4).map(|w| plan.next(w, 100).unwrap()).collect();
-        got.sort_by_key(|(r, _)| r.start);
-        assert_eq!(got, vec![(0..250, None), (250..500, None), (500..750, None), (750..1000, None)]);
+    fn blocks_go_out_from_the_front_of_the_file() {
+        let plan = Plan::new(vec![0..1000], 4);
+        let got: Vec<_> = (0..4).map(|w| plan.next(w, 100).unwrap()).collect();
+        assert_eq!(got, vec![(0..100, None), (100..200, None), (200..300, None), (300..400, None)]);
+        // The gaps of a resumed file, in file order.
+        let plan = Plan::new(vec![500..600, 0..100], 1);
+        assert_eq!(plan.next(0, 100).unwrap().0, 0..100);
+        assert_eq!(plan.next(0, 100).unwrap().0, 500..600);
+        assert_eq!(plan.next(0, 100), None);
+    }
+
+    #[test]
+    fn a_block_lasts_seconds_of_the_workers_own_speed() {
+        let plan = Plan::new(vec![0..10_000], 2);
+        set_speed(&plan, 0, 50.0);
+        assert_eq!(plan.next(0, 100).unwrap().0, 0..500, "50 bytes/s for 10 s");
+        assert_eq!(plan.next(1, 100).unwrap().0, 500..600, "no speed yet: the least block");
+        // Never more than a fair share of what is left.
+        let plan = Plan::new(vec![0..1000], 2);
+        set_speed(&plan, 0, 1e9);
+        assert_eq!(plan.next(0, 100).unwrap().0, 0..500);
         // Small files get fewer connections, not slivers.
-        let plan = Plan::new(vec![0..300], 4, 100);
-        assert_eq!(plan.next(0, 100).unwrap().0.end - plan.left(0).start, 150);
+        let plan = Plan::new(vec![0..150], 2);
+        assert_eq!(plan.next(0, 100).unwrap().0, 0..150);
     }
 
     #[test]
     fn a_free_worker_takes_half_of_the_busiest_range() {
-        let plan = Plan::new(vec![0..1000], 2, 100);
-        assert_eq!(plan.next(0, 100).unwrap().0, 0..500);
-        assert_eq!(plan.next(1, 100).unwrap().0, 500..1000);
-        assert_eq!(plan.claim(1, 500, 500), 500);
-        // Worker 1 is done; it takes the second half of what worker 0 has left.
-        assert_eq!(plan.next(1, 100), Some((250..500, Some((0, 0..250)))));
+        let plan = Plan::new(vec![0..1000], 1);
+        set_speed(&plan, 0, 1000.0);
+        assert_eq!(plan.next(0, 100).unwrap().0, 0..1000);
+        // Nothing is free; a worker that joins takes the second half of what worker 0 has left.
+        add_worker(&plan);
+        assert_eq!(plan.next(1, 100), Some((500..1000, Some((0, 0..500)))));
+    }
+
+    /// Another worker, as one that finished its own range would be.
+    fn add_worker(plan: &Plan) {
+        let mut st = plan.0.lock().unwrap();
+        st.slots.push(None);
+        st.speeds.push(0.0);
+        st.workers += 1;
     }
 
     #[test]
     fn a_split_stops_the_worker_at_its_new_end() {
-        let plan = Plan::new(vec![0..1000], 1, 100);
+        let plan = Plan::new(vec![0..1000], 1);
+        set_speed(&plan, 0, 1000.0);
         plan.next(0, 100);
         assert_eq!(plan.claim(0, 0, 300), 300);
-        let plan2 = &plan;
-        // A second worker joins (as one that finished its own range would).
-        plan2.0.lock().unwrap().slots.push(None);
+        add_worker(&plan);
         assert_eq!(plan.next(1, 100).unwrap().0, 650..1000);
         assert_eq!(plan.claim(0, 300, 400), 350, "only up to the new end");
         assert_eq!(plan.claim(0, 650, 10), 0);
@@ -848,28 +919,30 @@ mod tests {
 
     #[test]
     fn ranges_too_small_to_split_are_left_alone() {
-        let plan = Plan::new(vec![0..150], 2, 100);
+        let plan = Plan::new(vec![0..150], 2);
         assert_eq!(plan.next(0, 100).unwrap().0, 0..150);
         assert_eq!(plan.next(1, 100), None, "75 bytes each would be under the floor");
     }
 
     #[test]
-    fn a_range_handed_back_goes_to_a_worker_still_there() {
-        let plan = Plan::new(vec![0..100, 100..1000], 2, 1000);
-        assert_eq!(plan.next(0, 1000).unwrap().0, 100..1000, "the largest free range first");
-        assert_eq!(plan.next(1, 1000).unwrap().0, 0..100);
-        plan.claim(0, 100, 50);
+    fn a_range_handed_back_comes_before_later_bytes() {
+        let plan = Plan::new(vec![0..1000], 2);
+        assert_eq!(plan.next(0, 100).unwrap().0, 0..100);
+        assert_eq!(plan.next(1, 100).unwrap().0, 100..200);
+        plan.claim(0, 0, 50);
         assert!(plan.hand_back(0));
         assert!(!plan.hand_back(1), "the last worker keeps its range");
-        assert_eq!(plan.claim(1, 0, 100), 100);
-        assert_eq!(plan.next(1, 1000).unwrap().0, 150..1000);
+        assert_eq!(plan.claim(1, 100, 100), 100);
+        assert_eq!(plan.next(1, 100).unwrap().0, 50..100);
+        set_speed(&plan, 1, 0.0);
+        assert_eq!(plan.next(1, 100).unwrap().0, 200..300);
     }
 
     #[test]
     fn active_ranges_run_from_where_each_connection_writes() {
-        let plan = Plan::new(vec![0..1000], 2, 100);
-        plan.next(0, 100);
-        plan.next(1, 100);
+        let plan = Plan::new(vec![0..1000], 2);
+        plan.next(0, 500);
+        plan.next(1, 500);
         plan.claim(1, 500, 120);
         plan.set_retrying(0, true);
         assert_eq!(
