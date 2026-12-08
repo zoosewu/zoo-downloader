@@ -17,6 +17,9 @@
 //
 // Places that run no scripts (a GitHub README) link to the page that does this instead:
 // ZooDownloader.pageUrl(source, module), with a badge image from ./badges/.
+//
+// Versions: everything under v1/ (this file, open/, badges/) keeps working as it is; changes
+// that would break a page go to v2/ beside it.
 (function () {
   'use strict';
   if (window.ZooDownloader) return; // loaded twice
@@ -95,12 +98,33 @@
     /** The page that opens the app, for places that run no scripts. No module: add the source. */
     pageUrl(source, module) {
       const query = new URLSearchParams(module ? { source, module } : { source });
-      return HOME + 'open/?' + query;
+      return HOME + 'v1/open/?' + query;
     },
     /** Where a source's catalog is read from. */
     catalogUrl(source) {
       const repo = github(source);
       return repo ? `https://raw.githubusercontent.com/${repo}/HEAD/${CATALOG_FILE}` : String(source).trim();
+    },
+    /**
+     * A source's own page: its catalog's `homepage` (https only), else its GitHub repository.
+     * `catalog` is the parsed zoo-marketplace.json, or null when it could not be read.
+     */
+    homepageOf(source, catalog) {
+      const home = catalog && typeof catalog.homepage === 'string' ? catalog.homepage.trim() : '';
+      if (/^https:\/\/[^\s/]+/i.test(home)) return home;
+      const repo = github(source);
+      return repo ? 'https://github.com/' + repo : null;
+    },
+    /** `homepageOf` after reading the source's catalog. */
+    async homepage(source) {
+      let catalog = null;
+      try {
+        const response = await fetch(api.catalogUrl(source), { cache: 'no-cache' });
+        if (response.ok) catalog = await response.json();
+      } catch (e) {
+        // Unreadable: the repository is still a way back.
+      }
+      return api.homepageOf(source, catalog);
     },
     /**
      * Open a zoo-downloader:// link. Resolves true when the page lost focus within `wait` ms

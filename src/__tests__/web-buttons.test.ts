@@ -12,6 +12,7 @@ interface ZooDownloader {
   addSourceLink(source: string): string;
   pageUrl(source: string, module?: string): string;
   catalogUrl(source: string): string;
+  homepageOf(source: string, catalog: unknown): string | null;
   pagesRepo(loc: { hostname: string; pathname: string }): string | null;
 }
 
@@ -30,8 +31,23 @@ describe('web buttons', () => {
   });
 
   test('README links go to the page that opens the app', () => {
-    expect(zoo.pageUrl('a/b', 'x')).toBe('https://zoosewu.github.io/zoo-downloader/open/?source=a%2Fb&module=x');
-    expect(zoo.pageUrl('a/b')).toBe('https://zoosewu.github.io/zoo-downloader/open/?source=a%2Fb');
+    expect(zoo.pageUrl('a/b', 'x')).toBe('https://zoosewu.github.io/zoo-downloader/v1/open/?source=a%2Fb&module=x');
+    expect(zoo.pageUrl('a/b')).toBe('https://zoosewu.github.io/zoo-downloader/v1/open/?source=a%2Fb');
+  });
+
+  test('the first address of that page still leads there', () => {
+    const page = readFileSync(join(root, 'site', 'open', 'index.html'), 'utf8');
+    expect(page).toContain("location.replace('../v1/open/' + location.search + location.hash)");
+  });
+
+  test("the way back from that page is the source's homepage, else its repository", () => {
+    expect(zoo.homepageOf('a/b', { homepage: 'https://a.example/mods' })).toBe('https://a.example/mods');
+    expect(zoo.homepageOf('a/b', null)).toBe('https://github.com/a/b');
+    expect(zoo.homepageOf('https://github.com/a/b', {})).toBe('https://github.com/a/b');
+    // Only an https page: never javascript: or plain http.
+    expect(zoo.homepageOf('a/b', { homepage: 'javascript:alert(1)' })).toBe('https://github.com/a/b');
+    expect(zoo.homepageOf('a/b', { homepage: 'http://a.example/' })).toBe('https://github.com/a/b');
+    expect(zoo.homepageOf('https://example.com/zoo-marketplace.json', {})).toBeNull();
   });
 
   test('reads catalogs where the app does', () => {

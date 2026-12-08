@@ -11,12 +11,12 @@ app 端（`src-tauri/src/deep_link.rs`）：
 
 對外公開的是 https 網址（`site/`，部署到 `https://zoosewu.github.io/zoo-downloader/`）：
 
-- `/open/?source=owner/repo&module=baidu`、`/open/?source=owner/repo`：開啟 app 的頁面，給 README 這類不能放 app 連結和程式的地方用。`&app=dev` 會改開開發版。
+- `/v1/open/?source=owner/repo&module=baidu`、`/v1/open/?source=owner/repo`：開啟 app 的頁面，給 README 這類不能放 app 連結和程式的地方用。`&app=dev` 會改開開發版。打不開 app 時顯示下載連結與「回到模組頁面」：catalog 的 `homepage`（只接受 https），沒有就連到 GitHub repo（`homepageOf`）；不自動跳轉，因為打不開多半是還沒安裝 app，且網頁只能猜 app 有沒有開。舊網址 `/open/` 轉到 `/v1/open/`（已發出去的 README 徽章用它）。
 - `/v1/zoo-downloader.js`：給網頁用的按鈕（`<zoo-install>`、`<zoo-add-source>`、`<zoo-catalog>`），用法寫在網站首頁。授權是 MIT。
 - `/v1/badges/{install,add-source}.{en,zh-TW,ja}.svg`：README 用的按鈕圖。
 - `/template/index.html`：第三方模組 repo 可以直接複製的頁面，在 GitHub Pages 上會自動找到自己的 repo。
 
-`v1/` 底下的檔案發布後要維持相容；不相容的修改要放到 `v2/`。app 網址的格式由 `test-fixtures/deep-links.json` 固定，`deep_link.rs` 與 `src/__tests__/web-buttons.test.ts` 都會讀這個檔案來檢查。
+`v1/` 底下的檔案（程式、`open/`、徽章）發布後要維持相容，相容的修正直接改 `v1/`，所有頁面自動套用；不相容的修改放到 `v2/`，`v1/` 永遠保留（Pages 部署整個 `site/`，各版本並存，頁面自己選版本）。新增或更新模組不需要改這裡：頁面讀來源的 catalog。只有連結格式、按鈕程式、catalog 格式改變時才要動。app 網址的格式由 `test-fixtures/deep-links.json` 固定，`deep_link.rs` 與 `src/__tests__/web-buttons.test.ts` 都會讀這個檔案來檢查。
 
 ## 安全
 

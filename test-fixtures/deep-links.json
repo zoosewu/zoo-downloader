@@ -1,5 +1,5 @@
 {
-  "_comment": "Links site/v1/zoo-downloader.js builds and src-tauri/src/deep_link.rs reads; both tests check this file.",
+  "_comment": "Links site/v1/zoo-downloader.js builds and src-tauri/src/deep_link.rs reads; both tests check this file. Published pages keep making these links, so the app must read every entry for good: add entries, never change or remove them (a new link format goes with site/v2/).",
   "links": [
     {
       "url": "zoo-downloader://source/add?location=zoosewu%2Fzoo-downloader-marketplace",

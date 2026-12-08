@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Open in Zoo Downloader</title>
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../site.css">
+  <script src="../zoo-downloader.js"></script>
+</head>
+<body>
+  <!--
+    Opens Zoo Downloader from a link that cannot run scripts (a GitHub README):
+      /v1/open/?source=owner/repo&module=baidu   install a module (adding its source)
+      /v1/open/?source=owner/repo                add a module source
+    `&app=dev` opens a development build. The app asks before it changes anything.
+    If the app does not open: the download, and a way back to the source's page (the catalog's
+    `homepage`, else its GitHub repository).
+  -->
+  <main class="card">
+    <img class="logo" src="../../favicon.svg" alt="" width="56" height="56">
+    <h1 id="title"></h1>
+    <dl id="details"></dl>
+    <div id="action"></div>
+    <p id="missing" class="note" hidden></p>
+    <p id="back" class="note" hidden><a></a></p>
+    <p class="note"><span id="get"></span> <a id="download"></a></p>
+  </main>
+  <script>
+    (function () {
+      const TEXT = {
+        en: {
+          install: 'Install a site module', addSource: 'Add a module source', broken: 'This link is incomplete.',
+          module: 'Module', source: 'Source', get: 'Don’t have it yet?', download: 'Download Zoo Downloader',
+          missing: 'Zoo Downloader did not open? Install it first, then press the button again.',
+          back: 'Back to the module page',
+        },
+        'zh-TW': {
+          install: '安裝網站模組', addSource: '加入模組來源', broken: '這個連結不完整。',
+          module: '模組', source: '來源', get: '還沒安裝？', download: '下載 Zoo Downloader',
+          missing: '沒有開啟 Zoo Downloader？請先下載安裝，再按一次上面的按鈕。',
+          back: '回到模組頁面',
+        },
+        ja: {
+          install: 'サイトモジュールをインストール', addSource: 'モジュールのソースを追加', broken: 'このリンクは不完全です。',
+          module: 'モジュール', source: 'ソース', get: 'まだインストールしていない場合は', download: 'Zoo Downloader をダウンロード',
+          missing: 'Zoo Downloader が開きませんか？インストールしてから、もう一度ボタンを押してください。',
+          back: 'モジュールのページに戻る',
+        },
+      };
+      const zoo = window.ZooDownloader;
+      const lang = zoo.language(null);
+      const t = TEXT[lang];
+      document.documentElement.lang = lang;
+
+      const params = new URLSearchParams(location.search);
+      const source = (params.get('source') || '').trim();
+      const module = (params.get('module') || '').trim();
+      if (params.get('app') === 'dev') zoo.scheme = 'zoo-downloader-dev';
+
+      const $ = (id) => document.getElementById(id);
+      $('get').textContent = t.get;
+      $('download').textContent = t.download;
+      $('download').href = zoo.download;
+
+      if (!source) {
+        $('title').textContent = t.broken;
+        return;
+      }
+      $('title').textContent = module ? t.install : t.addSource;
+      document.title = $('title').textContent + ' · Zoo Downloader';
+      for (const [label, value] of module ? [[t.module, module], [t.source, source]] : [[t.source, source]]) {
+        $('details').append(Object.assign(document.createElement('dt'), { textContent: label }));
+        $('details').append(Object.assign(document.createElement('dd'), { textContent: value }));
+      }
+      const button = document.createElement(module ? 'zoo-install' : 'zoo-add-source');
+      button.setAttribute('source', source);
+      if (module) button.setAttribute('module', module);
+      $('action').append(button);
+
+      // Right away; the button is there to try again.
+      zoo.open(module ? zoo.installLink(source, module) : zoo.addSourceLink(source)).then((opened) => {
+        if (opened) return;
+        $('missing').textContent = t.missing;
+        $('missing').hidden = false;
+        zoo.homepage(source).then((home) => {
+          if (!home) return;
+          const back = $('back').firstChild;
+          back.textContent = t.back;
+          back.href = home;
+          $('back').hidden = false;
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

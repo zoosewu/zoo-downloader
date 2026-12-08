@@ -1,5 +1,5 @@
 # site/ to https://zoosewu.github.io/zoo-downloader/: the install buttons (v1/zoo-downloader.js),
-# the page README links open the app from (open/), badges and the module-page template.
+# the page README links open the app from (v1/open/, and open/ that forwards to it), badges and the module-page template.
 # Repository settings: Pages → Source: GitHub Actions.
 name: Pages
 

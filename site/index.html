@@ -35,9 +35,9 @@
 
       <h2>In a README</h2>
       <p>GitHub removes app links and scripts from READMEs, so link to the page that opens the app:</p>
-      <pre><code>[![Install with Zoo Downloader](https://zoosewu.github.io/zoo-downloader/v1/badges/install.en.svg)](https://zoosewu.github.io/zoo-downloader/open/?source=OWNER/REPO&amp;module=MODULE-ID)
+      <pre><code>[![Install with Zoo Downloader](https://zoosewu.github.io/zoo-downloader/v1/badges/install.en.svg)](https://zoosewu.github.io/zoo-downloader/v1/open/?source=OWNER/REPO&amp;module=MODULE-ID)
 
-[![Add to Zoo Downloader](https://zoosewu.github.io/zoo-downloader/v1/badges/add-source.en.svg)](https://zoosewu.github.io/zoo-downloader/open/?source=OWNER/REPO)</code></pre>
+[![Add to Zoo Downloader](https://zoosewu.github.io/zoo-downloader/v1/badges/add-source.en.svg)](https://zoosewu.github.io/zoo-downloader/v1/open/?source=OWNER/REPO)</code></pre>
       <p class="note">Badges: <code>install</code> or <code>add-source</code>, each in <code>en</code>, <code>zh-TW</code> and <code>ja</code>.</p>
 
       <h2>On a web page</h2>
@@ -49,7 +49,11 @@
       <p>Options: <code>variant="outlined"</code>, <code>label="…"</code>, <code>lang="en|zh-TW|ja"</code> (otherwise the page's or browser's language); colors with the CSS properties <code>--zoo-primary</code> and <code>--zoo-on-primary</code>. In scripts, <code>ZooDownloader.installLink(source, module)</code>, <code>addSourceLink(source)</code>, <code>pageUrl(source, module)</code> and <code>open(link)</code>.</p>
 
       <h2>A page for your modules</h2>
-      <p>Copy <a href="https://github.com/zoosewu/zoo-downloader/blob/main/site/template/index.html">template/index.html</a> to <code>docs/index.html</code> in your module repository and turn on GitHub Pages from <code>/docs</code>. It lists your modules with install buttons; on GitHub Pages it finds your repository by itself.</p>
+      <p>Copy <a href="https://github.com/zoosewu/zoo-downloader/blob/main/site/template/index.html">template/index.html</a> to <code>docs/index.html</code> in your module repository and turn on GitHub Pages from <code>/docs</code>. It lists your modules with install buttons; on GitHub Pages it finds your repository by itself. Adding a module needs no change to the page: it reads your <code>zoo-marketplace.json</code>.</p>
+      <p>When the app does not open from the README page, that page links back to your page: <code>"homepage": "https://…"</code> in <code>zoo-marketplace.json</code>, else your GitHub repository.</p>
+
+      <h2>Versions</h2>
+      <p>Everything under <code>v1/</code> (the script, the README page, the badges) keeps working as it is, and fixes reach every page that uses it. A change that would break pages goes to <code>v2/</code> beside it; <code>v1/</code> stays.</p>
     </section>
 
     <section data-lang="zh-TW">
@@ -58,9 +62,9 @@
 
       <h2>在 README</h2>
       <p>GitHub 會從 README 移除 app 連結與程式，所以連到會打開 app 的頁面：</p>
-      <pre><code>[![用 Zoo Downloader 安裝](https://zoosewu.github.io/zoo-downloader/v1/badges/install.zh-TW.svg)](https://zoosewu.github.io/zoo-downloader/open/?source=OWNER/REPO&amp;module=模組ID)
+      <pre><code>[![用 Zoo Downloader 安裝](https://zoosewu.github.io/zoo-downloader/v1/badges/install.zh-TW.svg)](https://zoosewu.github.io/zoo-downloader/v1/open/?source=OWNER/REPO&amp;module=模組ID)
 
-[![加入 Zoo Downloader](https://zoosewu.github.io/zoo-downloader/v1/badges/add-source.zh-TW.svg)](https://zoosewu.github.io/zoo-downloader/open/?source=OWNER/REPO)</code></pre>
+[![加入 Zoo Downloader](https://zoosewu.github.io/zoo-downloader/v1/badges/add-source.zh-TW.svg)](https://zoosewu.github.io/zoo-downloader/v1/open/?source=OWNER/REPO)</code></pre>
       <p class="note">徽章：<code>install</code> 或 <code>add-source</code>，各有 <code>en</code>、<code>zh-TW</code>、<code>ja</code>。</p>
 
       <h2>在網頁上</h2>
@@ -72,7 +76,11 @@
       <p>選項：<code>variant="outlined"</code>、<code>label="…"</code>、<code>lang="en|zh-TW|ja"</code>（預設依頁面或瀏覽器語言）；顏色用 CSS 屬性 <code>--zoo-primary</code>、<code>--zoo-on-primary</code>。程式裡可用 <code>ZooDownloader.installLink(source, module)</code>、<code>addSourceLink(source)</code>、<code>pageUrl(source, module)</code>、<code>open(link)</code>。</p>
 
       <h2>你的模組頁面</h2>
-      <p>把 <a href="https://github.com/zoosewu/zoo-downloader/blob/main/site/template/index.html">template/index.html</a> 複製到模組 repo 的 <code>docs/index.html</code>，GitHub Pages 選 <code>/docs</code>。頁面會列出你的模組並附安裝按鈕；在 GitHub Pages 上會自動找到你的 repo。</p>
+      <p>把 <a href="https://github.com/zoosewu/zoo-downloader/blob/main/site/template/index.html">template/index.html</a> 複製到模組 repo 的 <code>docs/index.html</code>，GitHub Pages 選 <code>/docs</code>。頁面會列出你的模組並附安裝按鈕；在 GitHub Pages 上會自動找到你的 repo。新增模組不用改頁面，它會讀你的 <code>zoo-marketplace.json</code>。</p>
+      <p>從 README 的頁面打不開 app 時，頁面會提供回到你頁面的連結：<code>zoo-marketplace.json</code> 的 <code>"homepage": "https://…"</code>，沒有就連到你的 GitHub repo。</p>
+
+      <h2>版本</h2>
+      <p><code>v1/</code> 底下的所有東西（程式、README 用的頁面、徽章）都會維持相容，修正會自動套用到所有使用它的頁面。會讓頁面壞掉的修改放在旁邊的 <code>v2/</code>，<code>v1/</code> 保留不動。</p>
     </section>
   </div>
   <script>

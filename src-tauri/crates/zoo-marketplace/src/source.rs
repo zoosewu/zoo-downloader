@@ -127,6 +127,7 @@ impl Root {
                 return Ok(Catalog {
                     name: format!("dev-{}", manifest.id),
                     owner: manifest.author.clone(),
+                    homepage: None,
                     modules: vec![CatalogModule {
                         id: manifest.id,
                         version: manifest.version,

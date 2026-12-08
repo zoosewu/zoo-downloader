@@ -13,6 +13,10 @@ pub struct Catalog {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// The marketplace's own page (https). Only web pages use it: the page that opens the app
+    /// links back to it when the app does not open (site/v1/zoo-downloader.js `homepageOf`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub homepage: Option<String>,
     pub modules: Vec<CatalogModule>,
 }
 
