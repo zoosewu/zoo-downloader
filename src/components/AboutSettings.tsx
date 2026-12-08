@@ -12,6 +12,16 @@ import { useUpdateContent } from './UpdateBanner';
 
 const LICENSE = 'AGPL-3.0';
 const PROJECTS_URL = 'https://zoosewu.github.io/apex-code/api/v1/projects.json';
+const ALL_PROJECTS_URL = 'https://zoosewu.github.io/apex-code/';
+/** apex-code docs/API.md: platform names; values not listed here are left out. */
+const PLATFORMS: Record<string, string | Record<'zh-TW' | 'en', string>> = {
+  windows: 'Windows',
+  macos: 'macOS',
+  linux: 'Linux',
+  browser: { 'zh-TW': '瀏覽器', en: 'Browser' },
+  vscode: 'VS Code',
+  docker: 'Docker',
+};
 
 export default function AboutSettings() {
   const { t } = useTranslation();
@@ -130,6 +140,7 @@ interface Project {
   id: string;
   name: string;
   tagline?: Record<string, string>;
+  platforms?: string[];
   links?: { repo?: string };
   screenshots?: Array<{ src?: Record<string, string> }>;
 }
@@ -139,7 +150,12 @@ function OtherProjects() {
   const { t, i18n } = useTranslation();
   const [projects, setProjects] = useState<Project[] | null>(null);
   const lang = i18n.language.startsWith('zh') ? 'zh-TW' : 'en';
-  const pick = (value?: Record<string, string>) => value?.[lang] ?? value?.en ?? '';
+  const pick = (value?: string | Record<string, string>) => (typeof value === 'string' ? value : (value?.[lang] ?? value?.en ?? ''));
+  const platforms = (p: Project) =>
+    (Array.isArray(p.platforms) ? p.platforms : [])
+      .filter((id) => PLATFORMS[id])
+      .map((id) => pick(PLATFORMS[id]))
+      .join(' · ');
 
   useEffect(() => {
     let live = true;
@@ -160,19 +176,25 @@ function OtherProjects() {
   return (
     <>
       <Divider sx={{ my: 2.5 }} />
-      <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
-        {t('about.otherProjects')}
-      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2, mb: 1.5 }}>
+        <Typography variant="subtitle2" component="h3">
+          {t('about.otherProjects')}
+        </Typography>
+        <Link href={ALL_PROJECTS_URL} target="_blank" rel="noreferrer" variant="body2">
+          {t('about.allProjects')} →
+        </Link>
+      </Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 1.5 }}>
         {projects.map((p) => {
           const cover = pick(p.screenshots?.[0]?.src);
+          const runsOn = platforms(p);
           return (
             <ButtonBase
               key={p.id}
               href={p.links!.repo!}
               target="_blank"
               rel="noreferrer"
-              sx={{ justifyContent: 'flex-start', gap: 1.5, p: 0.5, borderRadius: 1, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}
+              sx={{ justifyContent: 'flex-start', alignItems: 'flex-start', gap: 1.5, p: 0.5, borderRadius: 1, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}
             >
               <Box
                 component={cover ? 'img' : 'span'}
@@ -185,9 +207,15 @@ function OtherProjects() {
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {p.name}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                {/* Wraps in full: never cut short with "…" (apex-code docs/API.md). */}
+                <Typography variant="caption" component="p" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
                   {pick(p.tagline)}
                 </Typography>
+                {runsOn && (
+                  <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.25 }}>
+                    {runsOn}
+                  </Typography>
+                )}
               </Box>
             </ButtonBase>
           );

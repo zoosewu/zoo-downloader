@@ -1,5 +1,5 @@
-// The main screen's new-version strip, under the toolbar (zoo-release docs/UI.md §1): a new
-// major or minor version that was not skipped, then its download, "restart now", or why it failed.
+// The main screen's new-version banner, floating over the main content's bottom-right corner
+// (zoo-release docs/UI.md §1): a new major or minor version that was not skipped, then its download, "restart now", or why it failed.
 // Patch versions are only on the About page, which shows the same states (`useUpdateContent`).
 import React from 'react';
 import { Alert, Box, Button, IconButton, LinearProgress, Tooltip } from '@mui/material';
@@ -114,14 +114,21 @@ const UpdateBanner: React.FC = () => {
           )}
         </Box>
       }
+      // Floats over the main content's bottom-right corner (zoo-release UI.md §1): no room taken,
+      // nothing pushed; as wide as its content, at most the content's width, wrapping when narrow.
       sx={{
-        borderRadius: 0,
-        borderBottom: 1,
-        borderColor: 'divider',
-        py: 0,
+        position: 'absolute',
+        right: 16,
+        bottom: 16,
+        zIndex: (theme) => theme.zIndex.snackbar,
+        maxWidth: 'calc(100% - 32px)',
+        boxShadow: 6,
+        py: 0.5,
         alignItems: 'center',
-        '& .MuiAlert-message': { flex: 1, minWidth: 0 },
-        '& .MuiAlert-action': { pt: 0, alignItems: 'center' },
+        flexWrap: 'wrap',
+        columnGap: 1,
+        '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' },
+        '& .MuiAlert-action': { pt: 0, mr: 0, ml: 'auto', alignItems: 'center', flexWrap: 'wrap' },
       }}
     >
       {content.message}

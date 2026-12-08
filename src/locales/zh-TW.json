@@ -425,7 +425,8 @@
     "source": "原始碼",
     "issues": "回報問題",
     "license": "授權 {{license}}",
-    "otherProjects": "作者的其他專案"
+    "otherProjects": "作者的其他專案",
+    "allProjects": "查看全部"
   },
   "notify": {
     "completed": "下載完成",

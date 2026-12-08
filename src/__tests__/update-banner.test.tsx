@@ -64,4 +64,11 @@ describe('update banner', () => {
     expect(screen.getByText('更新失敗：簽章驗證失敗')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '手動下載' })).toHaveAttribute('href', 'https://github.com/zoosewu/zoo-downloader/releases/tag/v0.7.0');
   });
+
+  test('floats over the bottom-right corner, taking no room', () => {
+    show({ kind: 'available', version: '0.7.0' });
+    const style = getComputedStyle(screen.getByRole('status'));
+    expect(style.position).toBe('absolute');
+    expect([style.right, style.bottom]).toEqual(['16px', '16px']);
+  });
 });

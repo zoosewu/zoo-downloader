@@ -425,7 +425,8 @@
     "source": "ソースコード",
     "issues": "問題を報告",
     "license": "ライセンス：{{license}}",
-    "otherProjects": "作者のほかのプロジェクト"
+    "otherProjects": "作者のほかのプロジェクト",
+    "allProjects": "すべて見る"
   },
   "notify": {
     "completed": "ダウンロード完了",

@@ -104,8 +104,6 @@ const DownloadList: React.FC<DownloadListProps> = ({
           </IconButton>
         </Tooltip>
       </Box>
-      <UpdateBanner />
-
       <Box sx={{ flex: 1, display: 'flex', minHeight: 0 }}>
       <Sidebar />
       <Box ref={containerRef} sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
@@ -140,6 +138,8 @@ const DownloadList: React.FC<DownloadListProps> = ({
           </Box>
         </>
       )}
+      {/* Floats over the content's bottom-right corner: takes no room (zoo-release UI.md §1). */}
+      <UpdateBanner />
       </Box>
       </Box>
     </Box>

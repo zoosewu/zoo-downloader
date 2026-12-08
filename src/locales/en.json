@@ -425,7 +425,8 @@
     "source": "Source code",
     "issues": "Report a problem",
     "license": "License: {{license}}",
-    "otherProjects": "More by the author"
+    "otherProjects": "More by the author",
+    "allProjects": "See all"
   },
   "notify": {
     "completed": "Download complete",
