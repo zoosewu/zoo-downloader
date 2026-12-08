@@ -1,13 +1,14 @@
 # Pushing a tag vX.Y.Z (see `pnpm release`) builds every platform; zoo-release publishes
 # (https://github.com/zoosewu/zoo-release, docs/RELEASE.md).
-#   build      one job per platform: installers, updater bundles signed with ZOO_SIGNING_KEY,
-#              and the zoo-module CLI (the marketplace's CI runs it), as a release-<target> artifact
+#   build      zoo-release's tauri-build.yml: installers and signed updater bundles per platform,
+#              as release-<target> artifacts
+#   mac-names  Tauri names the macOS updater bundle <app>.app.tar.gz for both architectures, and
+#              release.yml puts every artifact in one folder: each gets its architecture here
+#   cli        the zoo-module CLI (the marketplace's CI downloads it)
 #   extension  the browser extension as a zip
-#   release    zoo-release's shared workflow: sha256, notes from the commits (git-cliff) followed
-#              by .github/release-notes.md, latest.json, a draft release, then publish. Nothing is
-#              published until every platform is built.
-# Built here rather than with zoo-release's tauri-build.yml: on macOS Tauri names the updater
-# bundle <app>.app.tar.gz for both architectures, so each gets its architecture added here.
+#   release    zoo-release's release.yml: sha256, notes from the commits (git-cliff) followed by
+#              .github/release-notes.md, latest.json, a draft release, then publish. Nothing is
+#              published until every job is done.
 name: release
 
 on:
@@ -19,6 +20,47 @@ permissions:
 
 jobs:
   build:
+    uses: zoosewu/zoo-release/.github/workflows/tauri-build.yml@v1
+    with:
+      # tauri.bundle.json: sidecars, updater bundles, macOS ad-hoc signing (not needed in dev builds)
+      args: --config src-tauri/tauri.bundle.json
+      before-build: node scripts/version.mjs set "$VERSION"
+    secrets: inherit
+
+  mac-names:
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: aarch64
+          - target: x86_64-apple-darwin
+            arch: x64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-${{ matrix.target }}
+          path: out
+      - name: Name the updater bundle by architecture
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cd out
+          for f in *.app.tar.gz *.app.tar.gz.sig; do
+            [ -e "$f" ] || { echo "::error::no $f in release-${{ matrix.target }}"; exit 1; }
+            mv -v "$f" "zoo-downloader_${version}_${ARCH}.app${f#*.app}"   # .app.tar.gz[.sig]
+          done
+          ls -la
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+          overwrite: true
+
+  cli:
     strategy:
       fail-fast: false
       matrix:
@@ -27,80 +69,39 @@ jobs:
             target: x86_64-pc-windows-msvc
           - os: macos-latest
             target: aarch64-apple-darwin
-            arch: aarch64
           - os: macos-15-intel
             target: x86_64-apple-darwin
-            arch: x64
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - name: Version from the tag
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Linux packages
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: ${{ matrix.target }}
-      - run: pnpm install --frozen-lockfile
-      - run: node scripts/version.mjs set "$VERSION"
+          key: cli-${{ matrix.target }}
       - name: Build
-        id: tauri
-        uses: tauri-apps/tauri-action@v1
+        working-directory: src-tauri
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.ZOO_SIGNING_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.ZOO_SIGNING_PASSWORD }}
-        with:
-          tauriScript: pnpm tauri
-          args: --config src-tauri/tauri.bundle.json --target ${{ matrix.target }}
-      - name: Collect
-        env:
-          PATHS: ${{ steps.tauri.outputs.artifactPaths }}
-          ARCH: ${{ matrix.arch }}
           TARGET: ${{ matrix.target }}
         run: |
-          out="$RUNNER_TEMP/out"
-          mkdir -p "$out"
-          # Files only: artifactPaths also lists the .app folder, which the .app.tar.gz holds.
-          python3 - <<'EOF'
-          import json, os, shutil
-          out = os.path.join(os.environ["RUNNER_TEMP"], "out")
-          version, arch = os.environ["VERSION"], os.environ["ARCH"]
-          for p in json.loads(os.environ["PATHS"]):
-              if not os.path.isfile(p):
-                  continue
-              name = os.path.basename(p)
-              for ext in (".app.tar.gz", ".app.tar.gz.sig"):
-                  if name.endswith(ext):
-                      name = f"zoo-downloader_{version}_{arch}{ext}"
-              shutil.copy2(p, os.path.join(out, name))
-              print(name)
-          EOF
-          cp src-tauri/binaries/zoo-module-"$TARGET"* "$out/"
-          ls -la "$out"
-          if ! ls "$out"/*.sig >/dev/null 2>&1; then
-            echo "::error::no updater signature: are the ZOO_SIGNING_KEY and ZOO_SIGNING_PASSWORD secrets set?"; exit 1
-          fi
+          cargo build --release -p zoo-module --target "$TARGET"
+          ext=""; [[ "$TARGET" == *windows* ]] && ext=".exe"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "target/$TARGET/release/zoo-module$ext" "$RUNNER_TEMP/out/zoo-module-$TARGET$ext"
       - uses: actions/upload-artifact@v7
         with:
-          name: release-${{ matrix.target }}
+          name: release-zoo-module-${{ matrix.target }}
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
 
@@ -116,7 +117,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [build, extension]
+    needs: [build, mac-names, cli, extension]
     uses: zoosewu/zoo-release/.github/workflows/release.yml@v1
     with:
       name: Zoo Downloader
