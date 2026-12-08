@@ -7,6 +7,9 @@
 //   <zoo-add-source source="owner/repo"></zoo-add-source>
 //   <zoo-catalog source="owner/repo"></zoo-catalog>   every module of a source, each with a button
 //
+// A marketplace's whole page: ZooDownloader.page({ source, title, description }) fills the
+// page with ./page.html and the source's modules (see ../template/index.html).
+//
 // `source` is a GitHub owner/repo or the https:// URL of a zoo-marketplace.json. Optional
 // attributes: `variant="outlined"` (buttons), `label` (button text). Text follows the closest
 // `lang` attribute, else the browser's language. Colors can be overridden with the CSS custom
@@ -18,7 +21,7 @@
 // Places that run no scripts (a GitHub README) link to the page that does this instead:
 // ZooDownloader.pageUrl(source, module), with a badge image from ./badges/.
 //
-// Versions: everything under v1/ (this file, open/, badges/) keeps working as it is; changes
+// Versions: everything under v1/ (this file, page.html, open/, badges/) keeps working as it is; changes
 // that would break a page go to v2/ beside it.
 (function () {
   'use strict';
@@ -37,6 +40,8 @@
       loading: 'Loading modules…',
       failed: 'Cannot read the module list.',
       empty: 'No modules yet.',
+      pageTitle: 'Zoo Downloader modules',
+      get: 'Don’t have Zoo Downloader yet?',
     },
     'zh-TW': {
       install: '用 Zoo Downloader 安裝',
@@ -46,6 +51,8 @@
       loading: '正在讀取模組…',
       failed: '無法讀取模組清單。',
       empty: '還沒有模組。',
+      pageTitle: 'Zoo Downloader 模組',
+      get: '還沒安裝 Zoo Downloader？',
     },
     ja: {
       install: 'Zoo Downloader でインストール',
@@ -55,6 +62,8 @@
       loading: 'モジュールを読み込み中…',
       failed: 'モジュール一覧を読み込めません。',
       empty: 'モジュールはまだありません。',
+      pageTitle: 'Zoo Downloader モジュール',
+      get: 'Zoo Downloader をお持ちでない場合は',
     },
   };
 
@@ -88,6 +97,16 @@
     return m[1] + '/' + (repo || m[1] + '.github.io');
   }
 
+  /** A source's parsed zoo-marketplace.json; throws when it cannot be read. */
+  async function readCatalog(source) {
+    const response = await fetch(api.catalogUrl(source), { cache: 'no-cache' });
+    if (!response.ok) throw new Error(String(response.status));
+    return response.json();
+  }
+
+  /** Where a module is on a page made by `page()`. */
+  const moduleAnchor = (id) => 'module-' + id;
+
   const api = {
     /** `zoo-downloader-dev` opens a development build. */
     scheme: 'zoo-downloader',
@@ -119,12 +138,88 @@
     async homepage(source) {
       let catalog = null;
       try {
-        const response = await fetch(api.catalogUrl(source), { cache: 'no-cache' });
-        if (response.ok) catalog = await response.json();
+        catalog = await readCatalog(source);
       } catch (e) {
         // Unreadable: the repository is still a way back.
       }
       return api.homepageOf(source, catalog);
+    },
+    /** `home` pointing at `module` on it, when the page made by `page()` lists it. */
+    moduleOn(home, module) {
+      return module && !home.includes('#') ? home + '#' + moduleAnchor(module) : home;
+    },
+    /**
+     * Fill a marketplace's page from the template (./page.html): `title` and `description`
+     * (text, or text per language: { en, 'zh-TW', ja }), then every module of `source` with
+     * its install button. `source` defaults to the GitHub Pages site's repository, `into` to
+     * the body. Resolves when the modules are listed (or could not be read).
+     */
+    async page({ source = pagesRepo(window.location), title, description, into = document.body } = {}) {
+      const lang = language(into);
+      const t = TEXT[lang];
+      const local = (v) => (v && typeof v === 'object' ? v[lang] || v.en || Object.values(v)[0] : v) || '';
+      const template = document.createElement('template');
+      try {
+        const response = await fetch(HOME + 'v1/page.html');
+        if (!response.ok) throw new Error(String(response.status));
+        template.innerHTML = await response.text();
+      } catch (e) {
+        into.textContent = t.failed;
+        return;
+      }
+      if (!document.documentElement.lang) document.documentElement.lang = lang;
+      const page = template.content;
+      const slot = (root, name) => root.querySelector(`[data-zoo="${name}"]`);
+      const button = (tag, module) => {
+        const el = document.createElement(tag);
+        el.setAttribute('source', source);
+        if (module) el.setAttribute('module', module);
+        el.setAttribute('lang', lang);
+        return el;
+      };
+      for (const el of page.querySelectorAll('[data-text]')) el.textContent = t[el.dataset.text];
+      slot(page, 'title').textContent = local(title) || t.pageTitle;
+      document.title = document.title || slot(page, 'title').textContent;
+      const intro = local(description);
+      if (intro) slot(page, 'intro').textContent = intro;
+      else slot(page, 'intro').remove();
+      slot(page, 'download').href = DOWNLOAD;
+      const status = slot(page, 'status');
+      const list = slot(page, 'modules');
+      const row = slot(page, 'module');
+      if (source) {
+        const add = button('zoo-add-source');
+        add.setAttribute('variant', 'outlined'); // the install buttons come first
+        slot(page, 'add-source').append(add);
+      }
+      into.replaceChildren(page);
+      if (!source) return;
+
+      status.textContent = t.loading;
+      let catalog;
+      try {
+        catalog = await readCatalog(source);
+      } catch (e) {
+        status.textContent = t.failed;
+        return;
+      }
+      const modules = Array.isArray(catalog.modules) ? catalog.modules : [];
+      status.textContent = modules.length ? '' : t.empty;
+      for (const m of modules) {
+        const item = row.content.firstElementChild.cloneNode(true);
+        item.id = moduleAnchor(m.id);
+        slot(item, 'id').textContent = m.id;
+        slot(item, 'version').textContent = m.version ? 'v' + m.version : '';
+        slot(item, 'description').textContent = m.description || '';
+        slot(item, 'install').append(button('zoo-install', m.id));
+        list.append(item);
+      }
+      // Added after the page loaded: the browser did not go to the #module- it was sent to.
+      const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      if (target) {
+        target.classList.add('zoo-target');
+        target.scrollIntoView({ block: 'center' });
+      }
     },
     /**
      * Open a zoo-downloader:// link. Resolves true when the page lost focus within `wait` ms
@@ -274,9 +369,7 @@
       status.textContent = text(this, 'loading');
       let catalog;
       try {
-        const response = await fetch(api.catalogUrl(source), { cache: 'no-cache' });
-        if (!response.ok) throw new Error(String(response.status));
-        catalog = await response.json();
+        catalog = await readCatalog(source);
       } catch (e) {
         status.textContent = text(this, 'failed');
         return;

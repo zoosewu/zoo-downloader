@@ -1,6 +1,6 @@
 // site/v1/zoo-downloader.js: the links it builds are the ones the app reads
 // (test-fixtures/deep-links.json, also checked by src-tauri/src/deep_link.rs).
-import { beforeAll, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import fixture from '../../test-fixtures/deep-links.json';
@@ -14,6 +14,8 @@ interface ZooDownloader {
   catalogUrl(source: string): string;
   homepageOf(source: string, catalog: unknown): string | null;
   pagesRepo(loc: { hostname: string; pathname: string }): string | null;
+  moduleOn(home: string, module?: string): string;
+  page(options: { source?: string; title?: unknown; description?: unknown; into?: HTMLElement }): Promise<void>;
 }
 
 let zoo: ZooDownloader;
@@ -38,6 +40,12 @@ describe('web buttons', () => {
   test('the first address of that page still leads there', () => {
     const page = readFileSync(join(root, 'site', 'open', 'index.html'), 'utf8');
     expect(page).toContain("location.replace('../v1/open/' + location.search + location.hash)");
+  });
+
+  test('a module on its page', () => {
+    expect(zoo.moduleOn('https://a.example/mods/', 'baidu')).toBe('https://a.example/mods/#module-baidu');
+    expect(zoo.moduleOn('https://a.example/mods/')).toBe('https://a.example/mods/');
+    expect(zoo.moduleOn('https://a.example/mods/#list', 'baidu')).toBe('https://a.example/mods/#list');
   });
 
   test("the way back from that page is the source's homepage, else its repository", () => {
@@ -65,5 +73,40 @@ describe('web buttons', () => {
 
   test('defines the elements', () => {
     for (const name of ['zoo-install', 'zoo-add-source', 'zoo-catalog']) expect(customElements.get(name)).toBeDefined();
+  });
+});
+
+describe('marketplace page', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('fills the template with its own words and the catalog', async () => {
+    const template = readFileSync(join(root, 'site', 'v1', 'page.html'), 'utf8');
+    const catalog = { name: 'x', modules: [{ id: 'baidu', version: '1.3.0', description: '百度网盘' }, { id: 'mega' }] };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => ({
+        ok: true,
+        text: async () => template,
+        json: async () => (url === 'https://raw.githubusercontent.com/a/b/HEAD/zoo-marketplace.json' ? catalog : null),
+      })),
+    );
+    const into = document.createElement('div');
+    into.setAttribute('lang', 'zh-TW');
+    document.body.append(into);
+    await zoo.page({ source: 'a/b', title: 'My modules', description: { en: 'Mine', 'zh-TW': '我的' }, into });
+
+    expect(fetch).toHaveBeenCalledWith('https://zoosewu.github.io/zoo-downloader/v1/page.html');
+    expect(into.querySelector('h1')!.textContent).toBe('My modules');
+    expect(into.querySelector('[data-zoo="intro"]')!.textContent).toBe('我的');
+    expect(into.querySelector('[data-zoo="download"]')!.getAttribute('href')).toBe('https://github.com/zoosewu/zoo-downloader/releases/latest');
+    expect(into.querySelector('[data-zoo="download"]')!.textContent).toBe('下載 Zoo Downloader');
+    expect(into.querySelector('zoo-add-source')!.getAttribute('source')).toBe('a/b');
+    const rows = [...into.querySelectorAll('li')];
+    expect(rows.map((r) => r.id)).toEqual(['module-baidu', 'module-mega']);
+    expect(rows[0].querySelector('[data-zoo="version"]')!.textContent).toBe('v1.3.0');
+    expect(rows[0].querySelector('[data-zoo="description"]')!.textContent).toBe('百度网盘');
+    expect(rows[1].querySelector('zoo-install')!.getAttribute('module')).toBe('mega');
+    expect(into.querySelector('[data-zoo="status"]')!.textContent).toBe('');
+    into.remove();
   });
 });

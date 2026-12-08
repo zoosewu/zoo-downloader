@@ -1,31 +1,26 @@
 <!doctype html>
 <!--
-  A page for your Zoo Downloader modules: copy this file to docs/index.html in your module
-  repository (the one with zoo-marketplace.json) and turn on GitHub Pages from /docs.
-  On GitHub Pages it finds your repository by itself; elsewhere, set source="owner/repo".
-  Edit the title and text as you like; new modules show up without changes here. Optionally set
-  "homepage" in zoo-marketplace.json to this page's address: the page that opens the app links
-  back to it. Docs: https://zoosewu.github.io/zoo-downloader/
+  A page for your Zoo Downloader marketplace: copy this file to docs/index.html in the repository
+  with zoo-marketplace.json and turn on GitHub Pages from /docs. Set your title and description;
+  the rest of the page (look, module list, install buttons) comes from Zoo Downloader's template,
+  and new modules show up without changes here. Set "homepage" in zoo-marketplace.json to this
+  page's address: links that cannot open the app send people here.
+  Docs: https://github.com/zoosewu/zoo-downloader/blob/main/site/README.md
 -->
-<html lang="en">
+<html>  <!-- no lang: the page follows the browser; lang="…" fixes it -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zoo Downloader modules</title>
-  <script src="https://zoosewu.github.io/zoo-downloader/v1/zoo-downloader.js" defer></script>
-  <style>
-    :root { color-scheme: light dark; }
-    body {
-      max-width: 760px;
-      margin: 0 auto;
-      padding: 48px 16px;
-      font: 15px/1.6 "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-    }
-  </style>
+  <title>My Zoo Downloader modules</title>
+  <script src="https://zoosewu.github.io/zoo-downloader/v1/zoo-downloader.js"></script>
 </head>
 <body>
-  <h1>Zoo Downloader modules</h1>
-  <p>Site modules for <a href="https://github.com/zoosewu/zoo-downloader">Zoo Downloader</a>.</p>
-  <zoo-catalog></zoo-catalog>
+  <script>
+    ZooDownloader.page({
+      // source: 'owner/repo',   found by itself on GitHub Pages
+      title: 'My Zoo Downloader modules',
+      description: { en: 'Site modules for Zoo Downloader.', 'zh-TW': 'Zoo Downloader 的網站模組。' },
+    });
+  </script>
 </body>
 </html>

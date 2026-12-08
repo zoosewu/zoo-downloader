@@ -1,5 +1,6 @@
-# site/ to https://zoosewu.github.io/zoo-downloader/: the install buttons (v1/zoo-downloader.js),
-# the page README links open the app from (v1/open/, and open/ that forwards to it), badges and the module-page template.
+# site/ to https://zoosewu.github.io/zoo-downloader/: the app's download page, the page README links
+# open the app from (v1/open/, and open/ that forwards to it), and what marketplace pages share
+# (v1/page.html, v1/zoo-downloader.js, badges, template/). See site/README.md.
 # Repository settings: Pages → Source: GitHub Actions.
 name: Pages
 

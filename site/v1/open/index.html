@@ -15,8 +15,8 @@
       /v1/open/?source=owner/repo&module=baidu   install a module (adding its source)
       /v1/open/?source=owner/repo                add a module source
     `&app=dev` opens a development build. The app asks before it changes anything.
-    If the app does not open: the download, and a way back to the source's page (the catalog's
-    `homepage`, else its GitHub repository).
+    If the app does not open, on to the source's page (the catalog's `homepage`, else its GitHub
+    repository), at the module; the download stays here when there is none.
   -->
   <main class="card">
     <img class="logo" src="../../favicon.svg" alt="" width="56" height="56">
@@ -24,7 +24,6 @@
     <dl id="details"></dl>
     <div id="action"></div>
     <p id="missing" class="note" hidden></p>
-    <p id="back" class="note" hidden><a></a></p>
     <p class="note"><span id="get"></span> <a id="download"></a></p>
   </main>
   <script>
@@ -34,19 +33,16 @@
           install: 'Install a site module', addSource: 'Add a module source', broken: 'This link is incomplete.',
           module: 'Module', source: 'Source', get: 'Don’t have it yet?', download: 'Download Zoo Downloader',
           missing: 'Zoo Downloader did not open? Install it first, then press the button again.',
-          back: 'Back to the module page',
         },
         'zh-TW': {
           install: '安裝網站模組', addSource: '加入模組來源', broken: '這個連結不完整。',
           module: '模組', source: '來源', get: '還沒安裝？', download: '下載 Zoo Downloader',
           missing: '沒有開啟 Zoo Downloader？請先下載安裝，再按一次上面的按鈕。',
-          back: '回到模組頁面',
         },
         ja: {
           install: 'サイトモジュールをインストール', addSource: 'モジュールのソースを追加', broken: 'このリンクは不完全です。',
           module: 'モジュール', source: 'ソース', get: 'まだインストールしていない場合は', download: 'Zoo Downloader をダウンロード',
           missing: 'Zoo Downloader が開きませんか？インストールしてから、もう一度ボタンを押してください。',
-          back: 'モジュールのページに戻る',
         },
       };
       const zoo = window.ZooDownloader;
@@ -80,17 +76,13 @@
       $('action').append(button);
 
       // Right away; the button is there to try again.
-      zoo.open(module ? zoo.installLink(source, module) : zoo.addSourceLink(source)).then((opened) => {
+      zoo.open(module ? zoo.installLink(source, module) : zoo.addSourceLink(source)).then(async (opened) => {
         if (opened) return;
         $('missing').textContent = t.missing;
         $('missing').hidden = false;
-        zoo.homepage(source).then((home) => {
-          if (!home) return;
-          const back = $('back').firstChild;
-          back.textContent = t.back;
-          back.href = home;
-          $('back').hidden = false;
-        });
+        // Replace: going back leads to where the link was, not into opening the app again.
+        const home = await zoo.homepage(source);
+        if (home) location.replace(zoo.moduleOn(home, module));
       });
     })();
   </script>
