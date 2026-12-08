@@ -60,8 +60,13 @@ pub struct PartFile {
 }
 
 impl PartFile {
-    /// Start from scratch, discarding any previous part file at `path`.
+    /// Start from scratch, discarding any previous part file at `path`. Nothing is recorded
+    /// until something is written: no record means "start over", the same as an empty one,
+    /// and recording would wait on the disk (about a second on a hard disk, more when busy)
+    /// before the first byte is fetched.
     pub fn create(path: PathBuf, validator: Validator) -> io::Result<Self> {
+        // The old record goes first: it must never describe the emptied file.
+        remove_if_exists(&sidecar_path(&path))?;
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -76,9 +81,7 @@ impl PartFile {
             }
             file.set_len(size)?;
         }
-        let part = Self::with_state(path, file, validator, RangeSet::default());
-        part.flush()?;
-        Ok(part)
+        Ok(Self::with_state(path, file, validator, RangeSet::default()))
     }
 
     /// Reopen a previous attempt if it describes the same resource; `None` means start over.
@@ -430,6 +433,7 @@ mod tests {
         std::fs::write(dir.path().join("f.bin"), b"existing").unwrap();
 
         let part = PartFile::create(dir.path().join("f.part"), validator(Some(4))).unwrap();
+        part.flush().unwrap();
         part.write_at(0, b"ab").unwrap();
         let part = match part.finalize(dir.path(), "f.bin") {
             Err(e) => {
@@ -540,6 +544,7 @@ mod tests {
         let path = dir.path().join("f.part");
         {
             let part = PartFile::create(path.clone(), validator(Some(8))).unwrap();
+            part.flush().unwrap();
             part.write_at(0, b"abcd").unwrap(); // written but never flushed
         }
         let resumed = PartFile::resume(path, &validator(Some(8))).unwrap().unwrap();
@@ -582,10 +587,24 @@ mod tests {
     }
 
     #[test]
+    fn starting_over_forgets_the_old_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f.part");
+        let part = PartFile::create(path.clone(), validator(Some(4))).unwrap();
+        part.write_at(0, b"abcd").unwrap();
+        part.flush().unwrap();
+        drop(part);
+
+        drop(PartFile::create(path.clone(), validator(Some(4))).unwrap());
+        assert!(!sidecar_path(&path).exists());
+        assert!(PartFile::resume(path, &validator(Some(4))).unwrap().is_none());
+    }
+
+    #[test]
     fn discard_removes_both_files() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("f.part");
-        PartFile::create(path.clone(), validator(Some(4))).unwrap();
+        PartFile::create(path.clone(), validator(Some(4))).unwrap().flush().unwrap();
         assert!(sidecar_path(&path).exists());
         PartFile::discard(&path).unwrap();
         assert!(!path.exists() && !sidecar_path(&path).exists());

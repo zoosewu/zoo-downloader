@@ -279,10 +279,15 @@ mod tests {
 
         let part = writer.close().await.unwrap();
         assert!(part.is_complete());
-        assert_eq!(PartFile::read_record(&path).unwrap().1, vec![(0, 10)]);
+        assert_eq!(recorded(&path), vec![(0, 10)]);
         let out = part.finalize(dir.path(), "f.bin").unwrap();
         assert_eq!(std::fs::read(out).unwrap(), b"0123456789");
         assert!(writer.close().await.is_err(), "closed once");
+    }
+
+    /// The finished ranges on record; none before the first checkpoint.
+    fn recorded(path: &std::path::Path) -> Vec<(u64, u64)> {
+        PartFile::read_record(path).map_or(vec![], |(_, done)| done)
     }
 
     /// The record only ever holds checkpointed bytes: handed over is not on disk yet.
@@ -292,10 +297,10 @@ mod tests {
         let path = dir.path().join("f.part");
         let writer = PartWriter::start(PartFile::create(path.clone(), validator(8)).unwrap()).unwrap();
         writer.write(0, b"abcd".to_vec()).await.unwrap();
-        assert_eq!(PartFile::read_record(&path).unwrap().1, vec![]);
+        assert_eq!(recorded(&path), vec![]);
         drop(writer); // abandoned without close: the thread still checkpoints
         for _ in 0..100 {
-            if PartFile::read_record(&path).unwrap().1 == vec![(0, 4)] {
+            if recorded(&path) == vec![(0, 4)] {
                 return;
             }
             std::thread::sleep(Duration::from_millis(20));
@@ -312,11 +317,11 @@ mod tests {
         writer.write(0, vec![1; 10]).await.unwrap();
         for _ in 0..100 {
             tokio::time::sleep(Duration::from_millis(20)).await;
-            if PartFile::read_record(&path).unwrap().1 == vec![(0, 10)] {
+            if recorded(&path) == vec![(0, 10)] {
                 writer.write(10, vec![2; 10]).await.unwrap();
                 let part = writer.close().await.unwrap();
                 assert_eq!(part.done_ranges(), vec![(0, 20)]);
-                assert_eq!(PartFile::read_record(&path).unwrap().1, vec![(0, 20)]);
+                assert_eq!(recorded(&path), vec![(0, 20)]);
                 return;
             }
         }

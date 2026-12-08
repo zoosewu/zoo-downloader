@@ -324,11 +324,7 @@ async fn ranged(spec: &TransferSpec, ctx: &Ctx, validator: Validator) -> Result<
         (Previous::Changed(why), _) => return Err(CoreError::SourceChanged(why).into()),
         (Previous::None, validator) => {
             let path = spec.part_path.clone();
-            blocking(move || {
-                PartFile::discard(&path)?;
-                PartFile::create(path, validator)
-            })
-            .await?
+            blocking(move || PartFile::create(path, validator)).await?
         }
     };
     ctx.progress.reset(part.downloaded(), part.size());
@@ -730,11 +726,7 @@ async fn stream(spec: &TransferSpec, ctx: &Ctx, mut first: Option<Response>) -> 
             let size = response.content_length();
             let validator = Validator { url: spec.origin.clone(), size, etag: None, last_modified: None };
             let path = spec.part_path.clone();
-            let part = blocking(move || {
-                PartFile::discard(&path)?;
-                PartFile::create(path, validator)
-            })
-            .await?;
+            let part = blocking(move || PartFile::create(path, validator)).await?;
             ctx.progress.reset(0, size);
 
             let writer = PartWriter::start(part)?;
