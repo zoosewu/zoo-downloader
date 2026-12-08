@@ -164,6 +164,11 @@ impl PartFile {
         Ok(())
     }
 
+    /// Sync what was written, without recording it (keeps a sync small; see `writer`).
+    pub fn sync(&self) -> io::Result<()> {
+        self.file.sync_data()
+    }
+
     /// Sync data, then persist the done-ranges record.
     pub fn flush(&self) -> io::Result<()> {
         // Held to the end, so a later flush always writes a later snapshot.

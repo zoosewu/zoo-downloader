@@ -2,9 +2,14 @@
 //!
 //! Connections hand their bytes over and go straight back to the network. The thread gathers
 //! each connection's bytes into large writes, written in file order (a hard disk seeks less),
-//! and checkpoints every `CHECKPOINT`: everything buffered is written, synced, and only then
-//! recorded as done (`PartFile::flush`). A sync can take seconds on a hard disk; connections
-//! wait only when `BUDGET` bytes are still unwritten, which slows the network to the disk.
+//! and records progress every `CHECKPOINT`: everything buffered is written, synced, and only
+//! then recorded as done (`PartFile::flush`). Connections wait only when `BUDGET` bytes are
+//! still unwritten, which slows the network to the disk.
+//!
+//! Syncs run on a thread of their own, every `SYNC_BYTES` written. On Windows a sync blocks
+//! writes to the file until the disk has everything the cache gathered: 15 s of a fast
+//! download took a hard disk 5 s, and the connections stopped. Small syncs keep the disk
+//! writing all along and each block short enough for `BUDGET` to cover.
 
 use crate::part_file::{PartFile, RangeSet};
 use std::io;
@@ -19,8 +24,10 @@ const BUDGET: usize = 64 * 1024 * 1024;
 const WRITE_SIZE: usize = 4 * 1024 * 1024;
 /// Everything is written once this much waits, so buffers never hold the whole budget.
 const HIGH_WATER: usize = BUDGET / 2;
-/// How often progress is made durable: what a crash may cost.
-const CHECKPOINT: Duration = Duration::from_secs(15);
+/// How often progress is recorded: what a crash may cost.
+const CHECKPOINT: Duration = if cfg!(test) { Duration::from_millis(200) } else { Duration::from_secs(15) };
+/// A sync starts once this much was written since the last one.
+const SYNC_BYTES: usize = 32 * 1024 * 1024;
 
 enum Msg {
     Data { offset: u64, bytes: Vec<u8>, permit: OwnedSemaphorePermit },
@@ -96,8 +103,10 @@ fn closed() -> io::Error {
 struct Buffers {
     runs: Vec<Run>,
     buffered: usize,
-    /// Written since the last checkpoint.
-    dirty: bool,
+    /// Written since the last sync started.
+    unsynced: usize,
+    /// Written since the last record started.
+    unrecorded: bool,
 }
 
 struct Run {
@@ -137,7 +146,8 @@ impl Buffers {
     fn write(&mut self, part: &PartFile, run: Run) -> io::Result<()> {
         self.buffered -= run.bytes.len();
         part.write_at(run.start, &run.bytes)?;
-        self.dirty = true;
+        self.unsynced += run.bytes.len();
+        self.unrecorded = true;
         Ok(())
     }
 
@@ -150,67 +160,99 @@ impl Buffers {
         }
         Ok(())
     }
+}
 
-    /// Write everything, sync, then record it as done.
-    fn checkpoint(&mut self, part: &PartFile) -> io::Result<()> {
-        self.write_all(part)?;
-        if std::mem::take(&mut self.dirty) {
-            part.flush()?;
-        }
-        Ok(())
+/// The sync in flight, beside the writes.
+type Syncing = Option<std::thread::JoinHandle<io::Result<()>>>;
+
+fn joined(sync: std::thread::JoinHandle<io::Result<()>>) -> io::Result<()> {
+    sync.join().unwrap_or_else(|_| Err(io::Error::other("syncing the part file panicked")))
+}
+
+/// Start a sync when `SYNC_BYTES` were written, or a record (a sync, then the record) when one
+/// is due; unless a sync still runs: a later call catches up. `PartFile::flush` records only
+/// what was written before its sync.
+fn sync_if_due(part: &Arc<PartFile>, buffers: &mut Buffers, syncing: &mut Syncing, last_record: &mut Instant) -> io::Result<()> {
+    // Bytes still in a buffer count too: a slow download fills no run for minutes.
+    let unrecorded = buffers.unrecorded || !buffers.runs.is_empty();
+    let record = unrecorded && last_record.elapsed() >= CHECKPOINT;
+    if !record && buffers.unsynced < SYNC_BYTES {
+        return Ok(());
     }
+    if syncing.as_ref().is_some_and(|s| !s.is_finished()) {
+        return Ok(());
+    }
+    if let Some(sync) = syncing.take() {
+        joined(sync)?;
+    }
+    buffers.unsynced = 0;
+    if record {
+        buffers.write_all(part)?;
+        buffers.unrecorded = false;
+        *last_record = Instant::now();
+    }
+    let part = part.clone();
+    let sync = move || if record { part.flush() } else { part.sync() };
+    *syncing = Some(std::thread::Builder::new().name("zoo-sync".into()).spawn(sync)?);
+    Ok(())
+}
+
+/// Write what waits, wait for the sync in flight, then sync and record everything.
+fn finish(part: &PartFile, buffers: &mut Buffers, syncing: Syncing) -> io::Result<()> {
+    let written = buffers.write_all(part);
+    let synced = syncing.map_or(Ok(()), joined);
+    // Even after a failure, keep what made it to disk.
+    let recorded = part.flush();
+    written.and(synced).and(recorded)
 }
 
 fn run(part: PartFile, rx: mpsc::Receiver<Msg>, failed: Failure) {
+    let part = Arc::new(part);
     let mut buffers = Buffers::default();
-    let mut last_checkpoint = Instant::now();
+    let mut syncing: Syncing = None;
+    let mut last_record = Instant::now();
     let fail = |buffers: &mut Buffers, e: io::Error| {
         log::warn!("cannot write {}: {e}", part.path().display());
         // Drop what waits, releasing the connections; they fail on their next write.
         *buffers = Buffers::default();
         failed.lock().unwrap().get_or_insert((e.kind(), e.to_string()));
     };
+    let failure = || failed.lock().unwrap().clone().map(|(kind, message)| io::Error::new(kind, message));
     loop {
-        let message = rx.recv_timeout(CHECKPOINT.saturating_sub(last_checkpoint.elapsed()));
-        let has_failed = failed.lock().unwrap().is_some();
+        // Until a record is due; while a sync runs, a while longer to check on it.
+        let wait = CHECKPOINT.saturating_sub(last_record.elapsed()).max(Duration::from_millis(100));
+        let message = rx.recv_timeout(wait);
         match message {
             Ok(Msg::Data { offset, bytes, permit }) => {
-                if has_failed {
-                    continue;
-                }
-                if let Err(e) = buffers.add(&part, offset, bytes, permit) {
-                    fail(&mut buffers, e);
+                if failure().is_none() {
+                    if let Err(e) = buffers.add(&part, offset, bytes, permit) {
+                        fail(&mut buffers, e);
+                    }
                 }
             }
             Ok(Msg::Close(reply)) => {
-                let result = match failed.lock().unwrap().clone() {
-                    // Keep what made it to disk before the failure.
-                    Some((kind, message)) => {
-                        let _ = part.flush();
-                        Err(io::Error::new(kind, message))
-                    }
-                    None => buffers.checkpoint(&part),
+                let finished = finish(&part, &mut buffers, syncing.take());
+                let result = match failure() {
+                    Some(e) => Err(e),
+                    None => finished.and_then(|()| {
+                        Arc::try_unwrap(part).map_err(|_| io::Error::other("the part file is still shared"))
+                    }),
                 };
-                let _ = reply.send(result.map(|()| part));
+                let _ = reply.send(result);
                 return;
             }
             // Every handle dropped without `close` (an aborted transfer): keep the progress.
             Err(RecvTimeoutError::Disconnected) => {
-                if !has_failed {
-                    if let Err(e) = buffers.checkpoint(&part) {
-                        log::warn!("cannot save the progress of {}: {e}", part.path().display());
-                    }
+                if let Err(e) = finish(&part, &mut buffers, syncing.take()) {
+                    log::warn!("cannot save the progress of {}: {e}", part.path().display());
                 }
                 return;
             }
             Err(RecvTimeoutError::Timeout) => {}
         }
-        if last_checkpoint.elapsed() >= CHECKPOINT {
-            last_checkpoint = Instant::now();
-            if !failed.lock().unwrap().is_some() {
-                if let Err(e) = buffers.checkpoint(&part) {
-                    fail(&mut buffers, e);
-                }
+        if failure().is_none() {
+            if let Err(e) = sync_if_due(&part, &mut buffers, &mut syncing, &mut last_record) {
+                fail(&mut buffers, e);
             }
         }
     }
@@ -259,6 +301,26 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         panic!("an abandoned writer did not save its progress");
+    }
+
+    /// Checkpoints come while the download runs, not only at the end.
+    #[tokio::test]
+    async fn progress_is_recorded_while_writing_goes_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f.part");
+        let writer = PartWriter::start(PartFile::create(path.clone(), validator(100)).unwrap()).unwrap();
+        writer.write(0, vec![1; 10]).await.unwrap();
+        for _ in 0..100 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            if PartFile::read_record(&path).unwrap().1 == vec![(0, 10)] {
+                writer.write(10, vec![2; 10]).await.unwrap();
+                let part = writer.close().await.unwrap();
+                assert_eq!(part.done_ranges(), vec![(0, 20)]);
+                assert_eq!(PartFile::read_record(&path).unwrap().1, vec![(0, 20)]);
+                return;
+            }
+        }
+        panic!("no checkpoint while the writer was open");
     }
 
     #[tokio::test]

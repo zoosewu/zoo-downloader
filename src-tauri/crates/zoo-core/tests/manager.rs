@@ -64,6 +64,17 @@ fn part_files(dir: &Path) -> usize {
     std::fs::read_dir(dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".part")).count()
 }
 
+/// Part files are deleted once the transfer has stopped, which saves its last writes first.
+async fn part_files_gone(dir: &Path) -> bool {
+    for _ in 0..250 {
+        if part_files(dir) == 0 {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    false
+}
+
 #[tokio::test]
 async fn added_task_downloads_and_announces_each_state() {
     let fx = Fixture::start().await;
@@ -218,8 +229,7 @@ async fn cancel_deletes_partial_data_and_retry_restarts() {
     let id = m.add(req(fx.url(&format!("/file/{size}?delay_ms=5")), dir.path(), StartMode::Now)).await.unwrap().id;
     wait_until(&m, id, 15, |t| t.downloaded > 100 * KB).await;
     assert_eq!(m.cancel(id).await.unwrap().state, TaskState::Cancelled);
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(part_files(dir.path()), 0);
+    assert!(part_files_gone(dir.path()).await);
     assert!(matches!(m.pause(id).await, Err(CoreError::Invalid(_))));
 
     m.retry(id).await.unwrap();
@@ -236,10 +246,9 @@ async fn remove_running_task_cleans_up() {
     let id = m.add(req(fx.url(&format!("/file/{}?delay_ms=5", 1024 * KB)), dir.path(), StartMode::Now)).await.unwrap().id;
     wait_until(&m, id, 15, |t| t.downloaded > 0).await;
     m.remove(id).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(part_files_gone(dir.path()).await);
 
     assert!(m.list().await.unwrap().is_empty());
-    assert_eq!(part_files(dir.path()), 0);
     let mut removed = false;
     while let Ok(ev) = events.try_recv() {
         removed |= ev == Event::Removed(id);
