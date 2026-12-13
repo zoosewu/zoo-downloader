@@ -125,6 +125,10 @@ pub struct Task {
     /// The page the link came from (the browser tab that started the download).
     #[serde(default)]
     pub page_url: Option<String>,
+    /// Bytes per second for this download alone; `None` for no limit of its own. The overall
+    /// limit (`Config::speed_limit`) applies as well.
+    #[serde(default)]
+    pub speed_limit: Option<u64>,
 }
 
 /// Steps of a running task. Resolution happens before every transfer; only site modules

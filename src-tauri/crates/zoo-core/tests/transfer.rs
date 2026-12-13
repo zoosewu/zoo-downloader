@@ -35,6 +35,7 @@ fn ctx(limit: Option<u64>) -> Ctx {
     Ctx {
         conn: Arc::new(Direct::new().unwrap()),
         rate: Arc::new(RateLimiter::new(limit)),
+        own_rate: Arc::new(RateLimiter::new(None)),
         progress: Arc::new(Progress::default()),
         cancel: CancellationToken::new(),
     }

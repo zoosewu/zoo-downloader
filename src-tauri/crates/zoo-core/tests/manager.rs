@@ -100,6 +100,28 @@ async fn added_task_downloads_and_announces_each_state() {
 }
 
 #[tokio::test]
+async fn a_download_keeps_to_its_own_speed_limit_until_it_is_lifted() {
+    let fx = Fixture::start().await;
+    let (dir, store) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let m = start(config(), store.path());
+    let task = m.add(req(fx.url("/file/600000"), dir.path(), StartMode::Later)).await.unwrap();
+
+    let limited = m.set_speed_limit(task.id, Some(50 * KB)).await.unwrap();
+    assert_eq!(limited.speed_limit, Some(50 * KB));
+    m.resume(task.id).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    // A one-second burst plus 1.5 s at 50 KiB/s: well short of the whole file.
+    let slow = get(&m, task.id).await;
+    assert_eq!(slow.state, TaskState::Running);
+    assert!(slow.downloaded < 200 * KB, "downloaded {} under a 50 KiB/s limit", slow.downloaded);
+
+    // Lifted while running: the rest comes at full speed.
+    assert_eq!(m.set_speed_limit(task.id, None).await.unwrap().speed_limit, None);
+    let done = wait_until(&m, task.id, 5, |t| t.state == TaskState::Completed).await;
+    assert_downloaded(&done, 600_000);
+}
+
+#[tokio::test]
 async fn concurrency_limit_is_enforced_and_follows_config_changes() {
     let fx = Fixture::start().await;
     let (dir, store) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

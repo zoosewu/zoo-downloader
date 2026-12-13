@@ -53,6 +53,7 @@ enum Cmd {
     MoveBefore(TaskId, Option<TaskId>, Reply<Task>),
     SetTags(TaskId, Vec<String>, Reply<Task>),
     SetNote(TaskId, String, Reply<Task>),
+    SetSpeedLimit(TaskId, Option<u64>, Reply<Task>),
     PauseAll(oneshot::Sender<Vec<Task>>),
     ResumeAll(oneshot::Sender<Vec<Task>>),
     ClearFinished(oneshot::Sender<Vec<TaskId>>),
@@ -155,6 +156,11 @@ impl DownloadManager {
         self.ask(|r| Cmd::SetNote(id, note, r)).await?
     }
     /// Drop the task from the list. Partial data is deleted; a finished file is kept.
+    /// This download's own limit in bytes per second; `None` (or zero) for none. Applies at once.
+    pub async fn set_speed_limit(&self, id: TaskId, bytes_per_sec: Option<u64>) -> Result<Task, CoreError> {
+        self.ask(|r| Cmd::SetSpeedLimit(id, bytes_per_sec, r)).await?
+    }
+
     pub async fn remove(&self, id: TaskId) -> Result<(), CoreError> {
         self.ask(|r| Cmd::Remove(id, r)).await?
     }
@@ -241,6 +247,8 @@ struct Job {
     speed: SpeedMeter,
     /// The site the task's URL belongs to (`Resolver::site`).
     site: Option<String>,
+    /// The task's own speed limit, changed while it runs by `set_speed_limit`.
+    rate: Arc<RateLimiter>,
 }
 
 /// What the actor knows about one site (`Resolver::site`): its downloads resolve one at a time,
@@ -334,6 +342,9 @@ impl Actor {
             Cmd::SetNote(id, note, reply) => {
                 let _ = reply.send(self.set_note(id, &note));
             }
+            Cmd::SetSpeedLimit(id, limit, reply) => {
+                let _ = reply.send(self.set_speed_limit(id, limit));
+            }
             Cmd::SetTags(id, tags, reply) => {
                 let _ = reply.send(self.set_tags(id, tags));
             }
@@ -412,6 +423,7 @@ impl Actor {
             order: self.tasks.last().map_or(1.0, |t| t.order + 1.0),
             note: tidy_note(&req.note),
             page_url: req.page_url.filter(|u| !u.trim().is_empty()),
+            speed_limit: None,
         };
         self.tasks.push(task.clone());
         self.emit(Event::Upserted(task.clone()));
@@ -439,6 +451,14 @@ impl Actor {
     fn set_note(&mut self, id: TaskId, note: &str) -> Result<Task, CoreError> {
         let note = tidy_note(note);
         self.set(id, |t| t.note = note)
+    }
+
+    fn set_speed_limit(&mut self, id: TaskId, limit: Option<u64>) -> Result<Task, CoreError> {
+        let limit = limit.filter(|&l| l > 0);
+        if let Some(job) = self.jobs.get(&id) {
+            job.rate.set_rate(limit);
+        }
+        self.set(id, |t| t.speed_limit = limit)
     }
 
     /// After categories were deleted.
@@ -693,6 +713,7 @@ impl Actor {
         let ctx = Ctx {
             conn: self.conn.clone(),
             rate: self.rate.clone(),
+            own_rate: Arc::new(RateLimiter::new(task.speed_limit)),
             progress: Arc::new(Progress::starting_at(task.downloaded, task.total)),
             cancel: CancellationToken::new(),
         };
@@ -705,6 +726,7 @@ impl Actor {
                 stop: None,
                 speed: SpeedMeter::default(),
                 site,
+                rate: ctx.own_rate.clone(),
             },
         );
         let (msgs, resolver) = (self.job_tx.clone(), self.resolver.clone());

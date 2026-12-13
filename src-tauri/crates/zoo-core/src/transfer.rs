@@ -164,9 +164,19 @@ impl Progress {
 #[derive(Clone)]
 pub struct Ctx {
     pub conn: Arc<dyn ConnectionSource>,
+    /// The overall limit, shared by every transfer.
     pub rate: Arc<RateLimiter>,
+    /// This download's own limit.
+    pub own_rate: Arc<RateLimiter>,
     pub progress: Arc<Progress>,
     pub cancel: CancellationToken,
+}
+
+impl Ctx {
+    /// Wait until both limits allow `bytes` more.
+    async fn throttle(&self, bytes: u64) {
+        tokio::join!(self.rate.acquire(bytes), self.own_rate.acquire(bytes));
+    }
 }
 
 /// Run the transfer to completion. Returns the final file path.
@@ -695,7 +705,7 @@ async fn fetch_range(
             let want = chunk.len().min((range.end - offset) as usize) as u64;
             let len = plan.claim(worker, offset, want) as usize;
             if len > 0 {
-                ctx.rate.acquire(len as u64).await;
+                ctx.throttle(len as u64).await;
                 writer.write(offset, spec.plain(offset, &chunk[..len]).into_owned()).await?;
                 offset += len as u64;
                 ctx.progress.add(len as u64);
@@ -765,7 +775,7 @@ async fn stream_body(spec: &TransferSpec, ctx: &Ctx, response: Response, writer:
                 None => return Ok(offset),
             },
         };
-        ctx.rate.acquire(chunk.len() as u64).await;
+        ctx.throttle(chunk.len() as u64).await;
         writer.write(offset, spec.plain(offset, &chunk).into_owned()).await?;
         offset += chunk.len() as u64;
         ctx.progress.add(chunk.len() as u64);

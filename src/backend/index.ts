@@ -138,6 +138,8 @@ export const backend = {
     setTags: (id: TaskId, tags: string[]) => call<Task>('downloads_set_tags', { id, tags }),
     /** The user's note, in any state; empty removes it. */
     setNote: (id: TaskId, note: string) => call<Task>('downloads_set_note', { id, note }),
+    /** The download's own limit in bytes per second, besides the overall one; `null` for none. */
+    setSpeedLimit: (id: TaskId, speedLimit: number | null) => call<Task>('downloads_set_speed_limit', { id, speedLimit }),
     /** Change the URL or headers of a task that is not running. */
     update: (id: TaskId, update: TaskUpdate) => call<Task>('downloads_update', { id, update }),
     /** `deleteFile`: also move a finished download's file to the recycle bin. */

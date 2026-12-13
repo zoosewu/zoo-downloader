@@ -123,8 +123,12 @@
       "removeWithFile": "刪除檔案…",
       "deleteTitle": "刪除檔案",
       "deleteConfirm": "把 {{count}} 個已下載的檔案移到資源回收筒，並移除這些下載？",
-      "deleteAction": "刪除"
-    }
+      "deleteAction": "刪除",
+      "speedLimit": "速度限制…"
+    },
+    "limit": "上限 {{speed}}",
+    "speedLimitEach": "各自的速度限制",
+    "speedLimitOne": "此下載的速度限制"
   },
   "settings": {
     "general": "一般",

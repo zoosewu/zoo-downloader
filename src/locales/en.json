@@ -123,8 +123,12 @@
       "removeWithFile": "Delete File…",
       "deleteTitle": "Delete files",
       "deleteConfirm": "Move {{count}} downloaded file(s) to the Recycle Bin and remove the downloads?",
-      "deleteAction": "Delete"
-    }
+      "deleteAction": "Delete",
+      "speedLimit": "Speed limit…"
+    },
+    "limit": "Limit {{speed}}",
+    "speedLimitEach": "Speed limit for each",
+    "speedLimitOne": "Speed limit for this download"
   },
   "settings": {
     "general": "General",

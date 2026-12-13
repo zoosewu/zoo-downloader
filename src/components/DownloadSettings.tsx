@@ -8,6 +8,7 @@ import { settingsAtom } from '../stores/settingsStore';
 import BrowserExtensionSection from './BrowserExtensionSection';
 import { SectionedPanel, SettingRow, SettingsGroup } from './settings/layout';
 import { ChoiceField, NumberField } from './settings/fields';
+import { SpeedLimitField, useOverallSpeedLimit } from './SpeedLimit';
 import { useUpdateSettings } from '../hooks/useUpdateSettings';
 
 type Clipboard = 'off' | 'ask' | 'start';
@@ -32,6 +33,7 @@ function Download() {
   const { t } = useTranslation();
   const settings = useAtomValue(settingsAtom);
   const update = useUpdateSettings();
+  const overall = useOverallSpeedLimit();
 
   const pickFolder = async () => {
     const selected = await open({ directory: true, multiple: false, defaultPath: settings.defaultDownloadDir });
@@ -69,31 +71,7 @@ function Download() {
         label={t('settings.maxThreads')}
         control={<NumberField value={settings.threadCount} min={1} max={32} onCommit={(n) => update({ threadCount: n ?? 8 })} />}
       />
-      <SettingRow
-        label={t('settings.speedLimit')}
-        control={
-          <>
-            {settings.speedLimitMode === 'fixed' && (
-              <NumberField
-                value={settings.speedLimitKbps}
-                min={1}
-                unit="KB/s"
-                width={140}
-                onCommit={(speedLimitKbps) => update({ speedLimitKbps })}
-              />
-            )}
-            <ChoiceField
-              value={settings.speedLimitMode}
-              minWidth={120}
-              onChange={(speedLimitMode) => update({ speedLimitMode })}
-              options={[
-                { value: 'unlimited', label: t('settings.unlimited') },
-                { value: 'fixed', label: t('settings.fixed') },
-              ]}
-            />
-          </>
-        }
-      />
+      <SettingRow label={t('settings.speedLimit')} control={<SpeedLimitField {...overall} />} />
     </SettingsGroup>
   );
 }

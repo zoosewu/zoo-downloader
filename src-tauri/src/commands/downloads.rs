@@ -133,10 +133,16 @@ pub async fn downloads_update(id: String, update: TaskUpdate, downloads: State<'
     Ok(downloads.manager.update(task_id(&id)?, update).await?)
 }
 
-/// Put a task in exactly these categories; their rules no longer change it.
+/// The user's note, in any state; empty removes it.
 #[tauri::command]
 pub async fn downloads_set_note(id: String, note: String, downloads: State<'_, Downloads>) -> CmdResult<Task> {
     Ok(downloads.manager.set_note(task_id(&id)?, note).await?)
+}
+
+/// The download's own limit in bytes per second, besides the overall one; `None` for none.
+#[tauri::command]
+pub async fn downloads_set_speed_limit(id: String, speed_limit: Option<u64>, downloads: State<'_, Downloads>) -> CmdResult<Task> {
+    Ok(downloads.manager.set_speed_limit(task_id(&id)?, speed_limit).await?)
 }
 
 #[tauri::command]

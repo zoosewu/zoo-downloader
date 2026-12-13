@@ -19,6 +19,7 @@ import { useCategories } from '../hooks/useCategories';
 import { useDownloadActions } from '../hooks/useDownloadActions';
 import { actionsFor, canRestart, type Action } from '../utils/taskActions';
 import DeleteFilesDialog from './DeleteFilesDialog';
+import { SpeedLimitPopover } from './SpeedLimit';
 
 export interface MenuAnchor {
   x: number;
@@ -38,6 +39,7 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
   const { categories } = useCategories();
   const [categoriesAt, setCategoriesAt] = useState<HTMLElement | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [limiting, setLimiting] = useState(false);
 
   const tasks = ids.map((id) => byId[id]).filter((task): task is Task => task !== undefined);
   if (tasks.length === 0) return null;
@@ -68,6 +70,12 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
     ).catch(fail);
   };
 
+  // In KB/s; the selection's common limit, none when they differ.
+  const kbps = (task: Task) => (task.speedLimit === null ? null : Math.round(task.speedLimit / 1024));
+  const limits = new Set(tasks.map(kbps));
+  const setLimit = (value: number | null) =>
+    Promise.all(tasks.map((task) => backend.downloads.setSpeedLimit(task.id, value === null ? null : value * 1024).then(upsert))).catch(fail);
+
   const item = (label: string, onClick: () => void) => (
     <MenuItem key={label} onClick={onClick}>
       {label}
@@ -77,7 +85,7 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
   return (
     <>
       <Menu
-        open={!confirming}
+        open={!confirming && !limiting}
         onClose={onClose}
         anchorReference="anchorPosition"
         anchorPosition={{ top: anchor.y, left: anchor.x }}
@@ -95,6 +103,7 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
           onClose();
           backend.clipboard.copy(tasks.map((task) => task.url).join('\n')).catch(fail);
         })}
+        {item(t('downloads.menu.speedLimit'), () => setLimiting(true))}
         {categories.length > 0 && (
           <MenuItem onClick={(e) => setCategoriesAt(e.currentTarget)}>
             <ListItemText>{t('downloads.menu.categories')}</ListItemText>
@@ -127,6 +136,17 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
           );
         })}
       </Menu>
+
+      <SpeedLimitPopover
+        open={limiting}
+        onClose={onClose}
+        anchorReference="anchorPosition"
+        anchorPosition={{ top: anchor.y, left: anchor.x }}
+        label={t(only ? 'downloads.speedLimitOne' : 'downloads.speedLimitEach')}
+        value={limits.size === 1 ? [...limits][0] : null}
+        remembered={tasks.map(kbps).find((k) => k !== null)}
+        onChange={setLimit}
+      />
 
       <DeleteFilesDialog
         open={confirming}

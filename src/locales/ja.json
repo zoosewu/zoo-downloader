@@ -123,8 +123,12 @@
       "removeWithFile": "ファイルを削除…",
       "deleteTitle": "ファイルを削除",
       "deleteConfirm": "ダウンロード済みの {{count}} 個のファイルをごみ箱に移し、ダウンロードを削除しますか？",
-      "deleteAction": "削除"
-    }
+      "deleteAction": "削除",
+      "speedLimit": "速度制限…"
+    },
+    "limit": "上限 {{speed}}",
+    "speedLimitEach": "それぞれの速度制限",
+    "speedLimitOne": "このダウンロードの速度制限"
   },
   "settings": {
     "general": "一般",

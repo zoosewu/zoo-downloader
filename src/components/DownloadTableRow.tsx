@@ -16,6 +16,7 @@ import {
   DeleteOutlined as DeleteFileIcon,
   OpenInNew as OpenFileIcon,
   FolderOpenOutlined as OpenFolderIcon,
+  Speed as SpeedLimitIcon,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -26,7 +27,7 @@ import { useDownloadActions } from '../hooks/useDownloadActions';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useNow } from '../hooks/useNow';
-import { deadline, formatTaskForTable } from '../utils/downloadCalculations';
+import { deadline, formatSpeed, formatTaskForTable } from '../utils/downloadCalculations';
 import { formatAbsoluteTime } from '../utils/formatters';
 import { useRelativeTime } from '../hooks/useRelativeTime';
 import { clickMode, type ClickMode } from '../utils/selection';
@@ -230,7 +231,16 @@ const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
         </TableCell>
 
         <TableCell align="right" sx={getCellWidthStyle('currentSpeed')}>
-          {displayData.speedFormatted}
+          {task.speedLimit !== null ? (
+            <Tooltip title={t('downloads.limit', { speed: formatSpeed(task.speedLimit) })}>
+              <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                <SpeedLimitIcon sx={{ fontSize: 14, color: 'text.secondary' }} aria-label={t('downloads.limit', { speed: formatSpeed(task.speedLimit) })} />
+                {displayData.speedFormatted}
+              </Box>
+            </Tooltip>
+          ) : (
+            displayData.speedFormatted
+          )}
         </TableCell>
 
         <StatusCell
