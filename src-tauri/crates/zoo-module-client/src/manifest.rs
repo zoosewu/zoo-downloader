@@ -334,24 +334,14 @@ mod tests {
         }
     }"#;
 
+    /// Shared with the browser extension, which matches pages against the same patterns.
     #[test]
     fn url_patterns() {
-        let cases = [
-            ("https://k2s.cc/file/*", "https://k2s.cc/file/abc/name.zip", true),
-            ("https://k2s.cc/file/*", "HTTPS://K2S.CC/file/abc", true),
-            ("https://k2s.cc/file/*", "https://k2s.cc/file/abc#frag", true),
-            ("https://k2s.cc/file/*", "http://k2s.cc/file/abc", false),
-            ("https://k2s.cc/file/*", "https://k2s.cc/folder/abc", false),
-            ("https://*.k2s.cc/file/*", "https://www.k2s.cc/file/abc", true),
-            ("https://*.k2s.cc/file/*", "https://k2s.cc/file/abc", false),
-            ("https://*.k2s.cc/*", "https://evil.com/x.k2s.cc/file", false),
-            ("https://k2s.cc/*", "https://k2s.cc.evil.com/x", false),
-            ("https://site.com/f/*/d*", "https://site.com/f/1/download", true),
-            ("https://site.com/f/*", "https://site.com/f/", true),
-            ("https://site.com/f/*?x=1", "https://site.com/f/a?x=1", true),
-        ];
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../../test-fixtures/url-patterns.json")).unwrap();
+        let cases: Vec<(String, String, bool)> = serde_json::from_value(fixture["cases"].clone()).unwrap();
+        assert!(!cases.is_empty());
         for (pattern, url, expected) in cases {
-            assert_eq!(url_matches(pattern, url), expected, "{pattern} vs {url}");
+            assert_eq!(url_matches(&pattern, &url), expected, "{pattern} vs {url}");
         }
     }
 

@@ -60,6 +60,8 @@ fn manager(dir: &TempDir, site: &Server) -> (DownloadManager, Arc<ModuleResolver
         url_regex: None,
         limits: Limits::default(),
     }]);
+    // What the browser extension gets to match pages against.
+    assert_eq!(resolver.url_patterns(), [format!("http://{}/page/*", site.addr)]);
     let store = dir.path().join("store");
     std::fs::create_dir_all(&store).unwrap();
     let m = DownloadManager::start_with(Default::default(), &store, Arc::new(Direct::new().unwrap()), resolver.clone()).unwrap();

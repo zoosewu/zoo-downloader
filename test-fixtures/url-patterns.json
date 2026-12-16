@@ -1,0 +1,22 @@
+{
+  "_comment": "A module's urlPatterns: zoo-module-client manifest::url_matches and the browser extension's urlMatches must agree on every case.",
+  "cases": [
+    ["https://k2s.cc/file/*", "https://k2s.cc/file/abc/name.zip", true],
+    ["https://k2s.cc/file/*", "HTTPS://K2S.CC/file/abc", true],
+    ["https://k2s.cc/file/*", "https://k2s.cc/file/abc#frag", true],
+    ["https://k2s.cc/file/*", "http://k2s.cc/file/abc", false],
+    ["https://k2s.cc/file/*", "https://k2s.cc/folder/abc", false],
+    ["https://k2s.cc/file/*", "https://k2s.cc/FILE/abc", false],
+    ["https://*.k2s.cc/file/*", "https://www.k2s.cc/file/abc", true],
+    ["https://*.k2s.cc/file/*", "https://k2s.cc/file/abc", false],
+    ["https://*.k2s.cc/*", "https://evil.com/x.k2s.cc/file", false],
+    ["https://k2s.cc/*", "https://k2s.cc.evil.com/x", false],
+    ["https://k2s.cc/*", "https://k2s.cc", true],
+    ["https://site.com/f/*/d*", "https://site.com/f/1/download", true],
+    ["https://site.com/f/*", "https://site.com/f/", true],
+    ["https://site.com/f/*?x=1", "https://site.com/f/a?x=1", true],
+    ["https://pan.baidu.com/s/*", "https://pan.baidu.com/s/1abcDEF?pwd=x1y2", true],
+    ["https://pan.baidu.com/s/*", "https://pan.baidu.com/share/init?surl=abc", false],
+    ["https://a.com/*", "not a url", false]
+  ]
+}

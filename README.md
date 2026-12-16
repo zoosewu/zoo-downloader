@@ -161,6 +161,7 @@ npm run tauri build
 3. **Use it.**
    - Right-click a link, image, video or audio → *Download with Zoo Downloader*. The site's cookies, Referer and User-Agent go along, so downloads that need a login work.
    - With *Take over browser downloads* on (the default, in the extension popup), downloads the browser starts go to the app instead. If the app does not answer, the browser downloads as usual.
+   - With *Take over pages modules support* on (off by default), opening a page an installed module handles, such as a Baidu Netdisk share link, sends it to the app; the tab stays open. Only URLs matching a module's patterns leave the browser.
 
 Only this extension can reach the app (native messaging; no local HTTP port). Details: `browser-extension/README.md` and `docs/architecture/browser-extension.md`.
 

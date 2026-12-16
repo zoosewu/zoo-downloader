@@ -17,6 +17,12 @@
   "takeoverLimit": {
     "message": "送出表單才產生的下載可能在 app 中失敗，請關閉此選項後在瀏覽器重新下載。"
   },
+  "pageTakeover": {
+    "message": "接管模組支援的網頁"
+  },
+  "pageTakeoverHint": {
+    "message": "例如百度網盤的分享連結：依 app 的設定直接下載或打開新增視窗，分頁保持開著。"
+  },
   "statusChecking": {
     "message": "檢查中…"
   },

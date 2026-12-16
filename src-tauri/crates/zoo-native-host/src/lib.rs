@@ -56,6 +56,11 @@ pub struct AddDownload {
     /// browser start at once. An older app ignores it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ask: bool,
+    /// The user opened this page and a module's `urlPatterns` matched it in the extension: add
+    /// it only if a module handles it (`unhandled` otherwise), so a page is never downloaded
+    /// as a file. An older app ignores it, but it never sends patterns, so it never gets one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub page: bool,
 }
 
 impl AddDownload {
@@ -80,6 +85,8 @@ pub enum ErrorCode {
     AppNotRunning,
     UnsupportedVersion,
     Internal,
+    /// A `page` add that no module handles (its `urlRegex` did not match).
+    Unhandled,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,6 +96,10 @@ pub struct Response {
     /// The file name the app chose (`add` only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// The `urlPatterns` of the enabled modules (`ping` only): pages the extension may send
+    /// as `page` adds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patterns: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<ErrorCode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -97,11 +108,16 @@ pub struct Response {
 
 impl Response {
     pub fn ok(name: Option<String>) -> Self {
-        Self { ok: true, name, code: None, message: None }
+        Self { ok: true, name, patterns: None, code: None, message: None }
+    }
+
+    /// The answer to a `ping`.
+    pub fn pong(patterns: Vec<String>) -> Self {
+        Self { patterns: Some(patterns), ..Self::ok(None) }
     }
 
     pub fn error(code: ErrorCode, message: impl Into<String>) -> Self {
-        Self { ok: false, name: None, code: Some(code), message: Some(message.into()) }
+        Self { ok: false, name: None, patterns: None, code: Some(code), message: Some(message.into()) }
     }
 
     /// One line, as sent over the socket.
@@ -170,10 +186,13 @@ mod tests {
                 cookie: Some("a=1".into()),
                 referer: None,
                 ask: false,
+                page: false,
             }))
         );
         let ask = parse_request(r#"{"v":1,"type":"add","url":"https://a/b.zip","ask":true}"#);
-        assert!(matches!(ask, Ok(Request::Add(AddDownload { ask: true, .. }))));
+        assert!(matches!(ask, Ok(Request::Add(AddDownload { ask: true, page: false, .. }))));
+        let page = parse_request(r#"{"v":1,"type":"add","url":"https://a/s/1","page":true}"#);
+        assert!(matches!(page, Ok(Request::Add(AddDownload { page: true, .. }))));
     }
 
     #[test]
@@ -203,6 +222,9 @@ mod tests {
         assert_eq!(Response::ok(Some("a.zip".into())).to_line(), "{\"ok\":true,\"name\":\"a.zip\"}\n");
         let err = serde_json::to_value(Response::error(ErrorCode::AppNotRunning, "x")).unwrap();
         assert_eq!(err, json!({ "ok": false, "code": "appNotRunning", "message": "x" }));
+        let pong = serde_json::to_value(Response::pong(vec!["https://a/s/*".into()])).unwrap();
+        assert_eq!(pong, json!({ "ok": true, "patterns": ["https://a/s/*"] }));
+        assert_eq!(serde_json::to_value(ErrorCode::Unhandled).unwrap(), json!("unhandled"));
     }
 
     #[test]

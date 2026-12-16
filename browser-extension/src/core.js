@@ -9,6 +9,10 @@ export const MENU_ASK_ID = 'zoo-download-ask';
 export const TAKEOVER_TIMEOUT_MS = 15_000;
 // A URL the app refused is left to the browser for this long, so retrying it in the browser works.
 export const FALLBACK_MS = 60_000;
+// The modules' URL patterns from the app are asked for again after this long.
+export const PATTERNS_MAX_AGE_MS = 5 * 60_000;
+// A page sent to the app is not sent again for this long: reloads, back and forward.
+export const PAGE_REPEAT_MS = 10 * 60_000;
 
 /** Send one request to the app through zoo-native-host. Always resolves to `{ ok, ... }`. */
 export function send(chrome, request) {
@@ -61,6 +65,16 @@ export async function addRequest(chrome, { url, filename, referer, userAgent, ta
     if (cookies.length) request.cookie = cookies.map((c) => `${c.name}=${c.value}`).join('; ');
   }
   return request;
+}
+
+/**
+ * Ask whether the app runs (this never starts it). Its answer carries the URL patterns of the
+ * enabled modules, kept for matching pages; when the app is not running the last ones stay.
+ */
+export async function ping(chrome, now = Date.now()) {
+  const answer = await send(chrome, { type: 'ping' });
+  await chrome.storage.local.set(answer.ok ? { patterns: answer.patterns ?? [], patternsAt: now } : { patternsAt: now });
+  return answer;
 }
 
 /** The popup's connection line for a ping answer. */
@@ -174,5 +188,85 @@ export function createTakeover(chrome, { userAgent, now = Date.now, timeoutMs = 
       keep();
     })().catch(keep);
     return true;
+  };
+}
+
+// ---- pages a module handles ----
+
+export async function pageTakeoverEnabled(chrome) {
+  const { pageTakeover = false } = await chrome.storage.local.get('pageTakeover');
+  return pageTakeover;
+}
+
+/** `*` matches any run of characters; everything else literally. */
+function glob(pattern, text) {
+  const [p, t] = [[...pattern], [...text]];
+  let [pi, ti, star, matched] = [0, 0, -1, 0];
+  while (ti < t.length) {
+    if (p[pi] === '*') [star, matched, pi] = [pi, ti, pi + 1];
+    else if (pi < p.length && p[pi] === t[ti]) [pi, ti] = [pi + 1, ti + 1];
+    else if (star >= 0) [pi, matched, ti] = [star + 1, matched + 1, matched + 1];
+    else return false;
+  }
+  return p.slice(pi).every((c) => c === '*');
+}
+
+/**
+ * Whether `url` matches a module's `urlPatterns` entry, as the app decides it
+ * (zoo-module-client `url_matches`; test-fixtures/url-patterns.json holds both to the same
+ * cases): scheme, host and the rest compared apart, so `*` never crosses from the host into
+ * the path; scheme and host ignore case; the fragment is ignored.
+ */
+export function urlMatches(pattern, url) {
+  const split = (s) => {
+    const at = s.indexOf('://');
+    if (at < 0) return null;
+    const rest = s.slice(at + 3);
+    const slash = rest.indexOf('/');
+    const [host, path] = slash < 0 ? [rest, '/'] : [rest.slice(0, slash), rest.slice(slash)];
+    return [s.slice(0, at).toLowerCase(), host.toLowerCase(), path];
+  };
+  const [p, u] = [split(pattern), split(url.split('#')[0])];
+  return Boolean(p && u) && p[0] === u[0] && glob(p[1], u[1]) && glob(p[2], u[2]);
+}
+
+/** The modules' patterns, asking the app again when they are old. */
+async function patterns(chrome, now) {
+  const { patterns = [], patternsAt = 0 } = await chrome.storage.local.get(['patterns', 'patternsAt']);
+  if (now - patternsAt < PATTERNS_MAX_AGE_MS) return patterns;
+  const answer = await ping(chrome, now);
+  return answer.ok ? (answer.patterns ?? []) : patterns;
+}
+
+/**
+ * The `tabs.onUpdated` listener: a page the user opens whose URL a module handles goes to the
+ * app, which downloads it or opens its add window as its settings say; the tab stays. Only URLs
+ * matching a module's patterns ever leave the browser. Off unless turned on in the popup.
+ */
+export function createPageTakeover(chrome, { userAgent, now = Date.now } = {}) {
+  // Pages being looked at right now: the browser often reports one URL twice in a row.
+  const checking = new Set();
+  return (tabId, change, tab) => {
+    const url = change.url;
+    const page = url?.split('#')[0];
+    if (!page || !/^https?:/i.test(page) || checking.has(page)) return;
+    checking.add(page);
+    (async () => {
+      if (!(await pageTakeoverEnabled(chrome))) return;
+      const time = now();
+      if (!(await patterns(chrome, time)).some((p) => urlMatches(p, page))) return;
+      // Kept in session storage: the worker may be stopped between a page and its reload.
+      const { pagesSent = {} } = await chrome.storage.session.get('pagesSent');
+      if (pagesSent[page] > time - PAGE_REPEAT_MS) return;
+      const recent = Object.fromEntries(Object.entries(pagesSent).filter(([, at]) => at > time - PAGE_REPEAT_MS));
+      await chrome.storage.session.set({ pagesSent: { ...recent, [page]: time } });
+      const request = await addRequest(chrome, { url, userAgent, tabId, incognito: Boolean(tab?.incognito) });
+      const answer = await send(chrome, { ...request, page: true });
+      if (answer.ok) flashBadge(chrome);
+      // A pattern matched but the module's urlRegex did not: an ordinary page.
+      else if (answer.code !== 'unhandled') notify(chrome, errorText(chrome, answer));
+    })()
+      .catch(() => {})
+      .finally(() => checking.delete(page));
   };
 }

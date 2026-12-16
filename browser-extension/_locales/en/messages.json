@@ -17,6 +17,12 @@
   "takeoverLimit": {
     "message": "Downloads created by submitting a form may fail in the app; turn this off and download again in the browser."
   },
+  "pageTakeover": {
+    "message": "Take over pages modules support"
+  },
+  "pageTakeoverHint": {
+    "message": "Baidu Netdisk share links, for example: the app downloads them or opens its add window, as set in the app. The tab stays open."
+  },
   "statusChecking": {
     "message": "Checking…"
   },

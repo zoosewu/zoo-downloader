@@ -6,8 +6,13 @@ import {
   addRequest,
   createMenu,
   MENU_ASK_ID,
+  createPageTakeover,
   createTakeover,
   errorText,
+  PAGE_REPEAT_MS,
+  PATTERNS_MAX_AGE_MS,
+  ping,
+  urlMatches,
   onMenuClick,
   send,
   shouldTakeOver,
@@ -27,6 +32,12 @@ const STORES = [
   { id: '1', tabIds: [2] },
 ];
 
+/** A `chrome.storage` area backed by `data`. */
+const area = (data) => ({
+  get: vi.fn(async (keys) => Object.fromEntries([keys].flat().filter((k) => k in data).map((k) => [k, data[k]]))),
+  set: vi.fn(async (items) => Object.assign(data, items)),
+});
+
 function fakeChrome({ answer = { ok: true, name: 'a.zip' }, lastError, cookies = [], privateCookies = [], stores = STORES, storage = {} } = {}) {
   const chrome = {
     sent: [],
@@ -43,7 +54,7 @@ function fakeChrome({ answer = { ok: true, name: 'a.zip' }, lastError, cookies =
       getAll: vi.fn(async ({ storeId = '0' }) => (storeId === '0' ? cookies : privateCookies)),
       getAllCookieStores: vi.fn(async () => stores),
     },
-    storage: { local: { get: vi.fn(async (key) => (key in storage ? { [key]: storage[key] } : {})), set: vi.fn() } },
+    storage: { local: area(storage), session: area({}) },
     i18n: { getMessage: vi.fn((key, subs) => `${key}${subs?.length ? `(${subs.join(',')})` : ''}`) },
     contextMenus: { removeAll: vi.fn((done) => done()), create: vi.fn() },
     action: { setBadgeText: vi.fn(), setBadgeBackgroundColor: vi.fn() },
@@ -258,5 +269,84 @@ describe('takeover', () => {
     const suggest = await takeOver(chrome, item(), { timeoutMs: 20 });
     expect(suggest).toHaveBeenCalledOnce();
     expect(chrome.downloads.cancel).not.toHaveBeenCalled();
+  });
+});
+
+describe('pages a module handles', () => {
+  test('matches URL patterns exactly as the app does', () => {
+    const { cases } = JSON.parse(readFileSync(join(dir, '..', 'test-fixtures', 'url-patterns.json'), 'utf8'));
+    for (const [pattern, url, expected] of cases) expect([pattern, url, urlMatches(pattern, url)]).toEqual([pattern, url, expected]);
+  });
+
+  test('a ping keeps the patterns, and keeps the last ones while the app is closed', async () => {
+    const storage = {};
+    await ping(fakeChrome({ answer: { ok: true, patterns: ['https://pan.example/s/*'] }, storage }), 1000);
+    expect(storage).toEqual({ patterns: ['https://pan.example/s/*'], patternsAt: 1000 });
+    await ping(fakeChrome({ answer: { ok: false, code: 'appNotRunning' }, storage }), 2000);
+    expect(storage).toEqual({ patterns: ['https://pan.example/s/*'], patternsAt: 2000 });
+  });
+
+  const SHARE = 'https://pan.example/s/1abc?pwd=x1y2';
+  const NOW = 10 * PATTERNS_MAX_AGE_MS;
+  /** Patterns asked for just now, so no ping is needed. */
+  const known = (extra = {}) => ({ pageTakeover: true, patterns: ['https://pan.example/s/*'], patternsAt: NOW, ...extra });
+
+  /** Open `url` in tab 3 and wait until the listener is done with it. */
+  async function open(chrome, url, { listener, tab = {} } = {}) {
+    const onUpdated = listener ?? createPageTakeover(chrome, { userAgent: 'UA', now: () => NOW });
+    onUpdated(3, { url }, { id: 3, incognito: false, ...tab });
+    await new Promise((r) => setTimeout(r, 10));
+    return onUpdated;
+  }
+
+  test('is off unless turned on', async () => {
+    const { pageTakeover, ...off } = known();
+    const chrome = fakeChrome({ storage: off });
+    await open(chrome, SHARE);
+    expect(chrome.sent).toEqual([]);
+  });
+
+  test('sends a matching page with its cookies, and leaves the tab alone', async () => {
+    const chrome = fakeChrome({ storage: known(), cookies: [{ name: 'BDUSS', value: 'x' }] });
+    await open(chrome, SHARE);
+    expect(chrome.sent.map((s) => s.message)).toEqual([
+      { v: 1, type: 'add', url: SHARE, userAgent: 'UA', cookie: 'BDUSS=x', page: true },
+    ]);
+    expect(chrome.action.setBadgeText).toHaveBeenCalledWith({ text: '✓' });
+  });
+
+  test('other pages never leave the browser', async () => {
+    const chrome = fakeChrome({ storage: known() });
+    for (const url of ['https://pan.example/home', 'https://news.example/s/1', 'chrome://settings/']) await open(chrome, url);
+    expect(chrome.sent).toEqual([]);
+  });
+
+  test('a page is sent once, not again on reload or back', async () => {
+    // The patterns grow old meanwhile: the app is asked again and answers the same.
+    const chrome = fakeChrome({ storage: known(), answer: { ok: true, patterns: ['https://pan.example/s/*'] } });
+    let now = NOW;
+    const listener = createPageTakeover(chrome, { userAgent: 'UA', now: () => now });
+    const adds = () => chrome.sent.filter((s) => s.message.type === 'add').length;
+    await open(chrome, SHARE, { listener });
+    now += 1000;
+    await open(chrome, SHARE + '#list', { listener });
+    expect(adds()).toBe(1);
+    now += PAGE_REPEAT_MS;
+    await open(chrome, SHARE, { listener });
+    expect(adds()).toBe(2);
+  });
+
+  test('old patterns are asked for again; the app may not handle a matching page', async () => {
+    const chrome = fakeChrome({ storage: known({ patternsAt: 0 }), answer: { ok: false, code: 'unhandled', message: '' } });
+    await open(chrome, SHARE);
+    expect(chrome.sent.map((s) => s.message.type)).toEqual(['ping', 'add']);
+    // A pattern matched but the module's urlRegex did not: an ordinary page, nothing to report.
+    expect(chrome.notifications.create).not.toHaveBeenCalled();
+  });
+
+  test('other failures are reported', async () => {
+    const chrome = fakeChrome({ storage: known(), answer: { ok: false, code: 'appNotRunning', message: '' } });
+    await open(chrome, SHARE);
+    expect(chrome.notifications.create).toHaveBeenCalledOnce();
   });
 });

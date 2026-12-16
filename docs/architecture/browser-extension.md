@@ -49,6 +49,7 @@ Zoo Downloader（shell 的 browser_bridge 模組）
   "referer": "https://…", "userAgent": "Mozilla/5.0 …", "cookie": "a=1; b=2" }
 ```
 
+- `page: true`（2026-12-16）：使用者打開的網頁，擴充比對到模組的 `urlPatterns`。app 只在有模組處理它時加入（`urlRegex` 也要符合），否則回 `unhandled`，網頁不會被當成檔案下載。舊版 app 不回傳 patterns，所以擴充不會送給它。
 - `ask: true`：使用者選了右鍵「用 Zoo Downloader 另存…」，app 一律打開新增視窗（不看自動下載的設定），讓使用者選存放位置；省略為 `false`。舊版 app 會忽略它（照自動下載的設定）。
 - `filename`、`referer`、`userAgent`、`cookie` 都可省略。`filename` 只是建議，app 仍會清理（只取 basename、拒絕 `..`）。
 - app 把 `referer`、`userAgent`、`cookie` 轉成任務的 `headers`（`Referer`、`User-Agent`、`Cookie`），走 zoo-core 既有的 header 檢查。
@@ -58,8 +59,11 @@ Zoo Downloader（shell 的 browser_bridge 模組）
 
 ```json
 { "ok": true, "name": "a.zip" }
-{ "ok": false, "code": "invalid" | "appNotRunning" | "unsupportedVersion" | "internal", "message": "…" }
+{ "ok": true, "patterns": ["https://pan.baidu.com/s/*", "…"] }
+{ "ok": false, "code": "invalid" | "appNotRunning" | "unsupportedVersion" | "internal" | "unhandled", "message": "…" }
 ```
+
+- `ping` 的回應帶 `patterns`：已啟用模組的 `urlPatterns`（不含模組程式），擴充用它比對網頁。
 
 - `v` 不是 1 時回 `unsupportedVersion`，擴充與 app 版本不合時看得出原因。
 - 回應永遠很小，不會碰到 host → 瀏覽器 1 MB 的上限。
@@ -97,7 +101,15 @@ MV3，純 JavaScript ES module（不需建置），可測的邏輯放在獨立�
     - 其他擴充發起的下載（`byExtensionId`）；
     - 這次是使用者對 app 失敗後回退的同一個網址（避免循環）。
   - 限制（寫在 popup 說明裡）：POST 表單產生的下載，app 用 GET 重抓可能失敗。這種下載會在 app 裡顯示錯誤，使用者可以關掉接管後重試。
-- **Popup**：兩列，一列是連線狀態（ping 結果：已連線、app 未開啟、app 未安裝、版本不合；ping 不會啟動 app），一列是「接管瀏覽器下載」開關（`chrome.storage.local`，預設開）。
+- **接管模組支援的網頁**（2026-12-16，2.2.0）：
+  - `tabs.onUpdated` 的 `url`（`<all_urls>` 已允許讀分頁網址，不需新權限）。
+  - 在擴充裡比對模組的 `urlPatterns`（與 zoo-module-client `url_matches` 相同，`test-fixtures/url-patterns.json` 兩邊共用），只有符合的網址送給 app，其他瀏覽紀錄不離開瀏覽器。
+  - patterns 從 ping 取得，存在 `chrome.storage.local`，超過 5 分鐘再問；app 沒開時沿用上次的（送出時由 host 啟動 app）。
+  - 送 `add` 加 `page: true` 與 Cookie；之後與右鍵「下載」相同（依「瀏覽器自動開始」與模組設定直接下載或進新增視窗，多檔分享一律進新增視窗）。分頁不動，使用者可能還要在頁面上輸入提取碼或登入。
+  - 同一網址（不含 fragment）10 分鐘內只送一次（`chrome.storage.session`），重新整理、上一頁不會重複加入。
+  - `unhandled` 不通知（`urlRegex` 不符的普通網頁）；其他失敗用系統通知。
+  - 開關預設關閉：只是想進網盤看看時，不該每次都觸發下載。
+- **Popup**：三列，一列是連線狀態（ping 結果：已連線、app 未開啟、app 未安裝、版本不合；ping 不會啟動 app，並更新 patterns），一列是「接管瀏覽器下載」開關（`chrome.storage.local`，預設開），一列是「接管模組支援的網頁」開關（預設關）。
 
 ## app 端
 

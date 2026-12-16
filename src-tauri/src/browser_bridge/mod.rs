@@ -111,7 +111,11 @@ where
 
 async fn handle(app: &AppHandle, request: Request) -> Response {
     match request {
-        Request::Ping => Response::ok(None),
+        // Only the patterns, never module code: the extension matches pages against them itself.
+        Request::Ping => Response::pong(app.state::<SiteModules>().resolver.url_patterns()),
+        Request::Add(add) if add.page && app.state::<SiteModules>().resolver.module_for(&add.url).is_none() => {
+            Response::error(ErrorCode::Unhandled, "no module handles this page")
+        }
         Request::Add(add) => {
             // Not the URL or headers: they can carry tokens and cookies.
             log::info!("download added by the browser extension");

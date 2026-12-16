@@ -52,6 +52,14 @@ impl ModuleResolver {
         modules.iter().find(|m| m.matches(url)).cloned()
     }
 
+    /// The `urlPatterns` of the enabled modules, without repeats.
+    pub fn url_patterns(&self) -> Vec<String> {
+        let mut patterns: Vec<String> = self.modules.read().unwrap().iter().flat_map(|m| m.url_patterns.clone()).collect();
+        patterns.sort();
+        patterns.dedup();
+        patterns
+    }
+
     /// The files behind `url`, each with a URL of its own (see `Request::List`), and what the
     /// user answered the module meanwhile (for the downloads of these files). A URL no module
     /// handles is one file. Every item must go back to the same module, or `resolve` could not
