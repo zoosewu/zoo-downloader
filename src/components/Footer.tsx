@@ -6,7 +6,9 @@ import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { taskCountsAtom } from '../stores/downloadStore';
 import { formatSpeed } from '../utils/downloadCalculations';
-import { SpeedLimitPopover, useOverallSpeedLimit } from './SpeedLimit';
+import { AwayLimitField, SpeedLimitPopover, useOverallSpeedLimit } from './SpeedLimit';
+import { useAway } from '../hooks/useAway';
+import { settingsAtom } from '../stores/settingsStore';
 import { WhenDoneMenu } from './WhenDone';
 import { useWhenDone } from '../hooks/useWhenDone';
 import { version } from '../../package.json';
@@ -24,6 +26,11 @@ const Footer: React.FC = () => {
   const limit = useOverallSpeedLimit();
   const [limitAt, setLimitAt] = useState<HTMLElement | null>(null);
   const whenDone = useWhenDone();
+  const away = useAway();
+  const settings = useAtomValue(settingsAtom);
+  // Away changes nothing when the overall limit stays as usual.
+  const awayLimit = settings.awayMode !== 'same' && away?.away;
+  const shownLimit = !awayLimit ? limit.value : settings.awayMode === 'fixed' ? settings.awayLimitKbps : null;
   const [whenDoneAt, setWhenDoneAt] = useState<HTMLElement | null>(null);
 
   return (
@@ -55,10 +62,16 @@ const Footer: React.FC = () => {
         </Typography>
         <FooterButton onClick={(e) => setLimitAt(e.currentTarget)}>
           {t('downloads.statistics.currentSpeed')}: <strong>{formatSpeed(counts.speed)}</strong>
-          {limit.value !== null && (
+          {shownLimit !== null && (
             <Box component="span" sx={{ color: 'text.secondary' }}>
               {' · '}
-              {t('downloads.limit', { speed: formatSpeed(limit.value * 1024) })}
+              {t('downloads.limit', { speed: formatSpeed(shownLimit * 1024) })}
+            </Box>
+          )}
+          {awayLimit && (
+            <Box component="span" sx={{ color: 'text.secondary' }}>
+              {' · '}
+              {t('downloads.statistics.awayMode')}
             </Box>
           )}
         </FooterButton>
@@ -71,7 +84,16 @@ const Footer: React.FC = () => {
         transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         label={t('settings.speedLimit')}
         {...limit}
-      />
+      >
+        {away?.supported && (
+          <>
+            <Typography variant="subtitle2" sx={{ mt: 1 }}>
+              {t('settings.away.title')}
+            </Typography>
+            <AwayLimitField />
+          </>
+        )}
+      </SpeedLimitPopover>
 
       {/* Right side - app info */}
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>

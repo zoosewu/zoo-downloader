@@ -5,10 +5,12 @@ import React, { useState } from 'react';
 import {
   Checkbox,
   Divider,
+  FormControlLabel,
   ListItemIcon,
   ListItemText,
   Menu,
   MenuItem,
+  Typography,
 } from '@mui/material';
 import { ChevronRight as SubmenuIcon } from '@mui/icons-material';
 import { useAtomValue, useSetAtom } from 'jotai';
@@ -20,6 +22,7 @@ import { useDownloadActions } from '../hooks/useDownloadActions';
 import { actionsFor, canRestart, type Action } from '../utils/taskActions';
 import DeleteFilesDialog from './DeleteFilesDialog';
 import { SpeedLimitPopover } from './SpeedLimit';
+import { useAway } from '../hooks/useAway';
 
 export interface MenuAnchor {
   x: number;
@@ -73,8 +76,13 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
   // In KB/s; the selection's common limit, none when they differ.
   const kbps = (task: Task) => (task.speedLimit === null ? null : Math.round(task.speedLimit / 1024));
   const limits = new Set(tasks.map(kbps));
-  const setLimit = (value: number | null) =>
-    Promise.all(tasks.map((task) => backend.downloads.setSpeedLimit(task.id, value === null ? null : value * 1024).then(upsert))).catch(fail);
+  const liftWhenAway = tasks.every((task) => task.unlimitedWhenAway);
+  const setLimit = (value: number | null, lift = liftWhenAway) =>
+    Promise.all(
+      tasks.map((task) => backend.downloads.setSpeedLimit(task.id, value === null ? null : value * 1024, lift).then(upsert)),
+    ).catch(fail);
+  const limit = limits.size === 1 ? [...limits][0] : null;
+  const awaySupported = useAway()?.supported ?? false;
 
   const item = (label: string, onClick: () => void) => (
     <MenuItem key={label} onClick={onClick}>
@@ -143,10 +151,17 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
         anchorReference="anchorPosition"
         anchorPosition={{ top: anchor.y, left: anchor.x }}
         label={t(only ? 'downloads.speedLimitOne' : 'downloads.speedLimitEach')}
-        value={limits.size === 1 ? [...limits][0] : null}
+        value={limit}
         remembered={tasks.map(kbps).find((k) => k !== null)}
-        onChange={setLimit}
-      />
+        onChange={(value) => setLimit(value)}
+      >
+        {awaySupported && limit !== null && (
+          <FormControlLabel
+            control={<Checkbox size="small" checked={liftWhenAway} onChange={(e) => setLimit(limit, e.target.checked)} />}
+            label={<Typography variant="body2">{t('downloads.unlimitedWhenAway')}</Typography>}
+          />
+        )}
+      </SpeedLimitPopover>
 
       <DeleteFilesDialog
         open={confirming}

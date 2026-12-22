@@ -129,6 +129,10 @@ pub struct Task {
     /// limit (`Config::speed_limit`) applies as well.
     #[serde(default)]
     pub speed_limit: Option<u64>,
+    /// While the user is away from the computer (`DownloadManager::set_away`), `speed_limit` does
+    /// not apply; the overall limit still does.
+    #[serde(default)]
+    pub unlimited_when_away: bool,
 }
 
 /// Steps of a running task. Resolution happens before every transfer; only site modules
@@ -246,6 +250,8 @@ pub struct Config {
     pub min_split: u64,
     /// Bytes per second across all downloads; `None` means unlimited.
     pub speed_limit: Option<u64>,
+    /// The overall limit while the user is away from the computer.
+    pub away_limit: AwayLimit,
     pub auto_retry: AutoRetry,
     /// Per-request retries inside a transfer.
     pub transfer_retry: RetryPolicy,
@@ -253,6 +259,17 @@ pub struct Config {
     pub user_agent: Option<String>,
     /// Tags new tasks; tags of categories that no longer exist are dropped.
     pub categories: Classifier,
+}
+
+/// The overall speed limit while the user is away (`DownloadManager::set_away`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AwayLimit {
+    /// `Config::speed_limit`, as when the user is here.
+    #[default]
+    Same,
+    Unlimited,
+    /// Bytes per second.
+    Limit(u64),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -270,6 +287,7 @@ impl Default for Config {
             connections_per_task: 8,
             min_split: 4 * 1024 * 1024,
             speed_limit: None,
+            away_limit: AwayLimit::Same,
             auto_retry: AutoRetry { enabled: true, max_attempts: 3, interval: Duration::from_secs(30) },
             transfer_retry: RetryPolicy::default(),
             user_agent: None,

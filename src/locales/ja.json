@@ -51,7 +51,8 @@
       "timeRemaining": "残り時間",
       "activeDownloads": "アクティブなダウンロード",
       "completedDownloads": "完了したダウンロード",
-      "totalTasks": "タスク総数"
+      "totalTasks": "タスク総数",
+      "awayMode": "離席中"
     },
     "details": {
       "selectItem": "詳細を表示するにはダウンロード項目を選択してください",
@@ -128,7 +129,8 @@
     },
     "limit": "上限 {{speed}}",
     "speedLimitEach": "それぞれの速度制限",
-    "speedLimitOne": "このダウンロードの速度制限"
+    "speedLimitOne": "このダウンロードの速度制限",
+    "unlimitedWhenAway": "離席中は解除"
   },
   "settings": {
     "general": "一般",
@@ -216,7 +218,14 @@
       "off": "オフ",
       "finished": "完了・失敗時",
       "all": "開始・完了・失敗時"
-    }
+    },
+    "away": {
+      "title": "離席中",
+      "same": "通常どおり",
+      "minutes": "離席とみなす操作なしの時間",
+      "unsupported": "このシステムでは離席を判定できません。"
+    },
+    "minutes": "分"
   },
   "modules": {
     "needsNewerApp": "{{version}} には新しい Zoo Downloader が必要",

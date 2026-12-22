@@ -15,7 +15,7 @@ function task(id: string, speedLimit: number | null): Task {
     id, url: 'https://a.example/f.bin', name: 'f.bin', customName: false, dir: '/tmp', headers: [], finalPath: null,
     state: 'running', phase: null, error: null, downloaded: 0, total: null, speed: 0, createdAt: '2026-12-13T00:00:00Z',
     startedAt: null, finishedAt: null, scheduledAt: null, retryCount: 0, nextRetryAt: null, rev: 1, order: 1, tags: [],
-    customTags: false, module: null, note: '', pageUrl: null, speedLimit,
+    customTags: false, module: null, note: '', pageUrl: null, speedLimit, unlimitedWhenAway: false,
   };
 }
 
@@ -51,7 +51,7 @@ describe('speed limits', () => {
     choose(popover, '固定');
 
     await screen.findByDisplayValue('1024');
-    for (const id of ['a', 'b']) expect(mockInvoke).toHaveBeenCalledWith('downloads_set_speed_limit', { id, speedLimit: 1024 * 1024 });
+    for (const id of ['a', 'b']) expect(mockInvoke).toHaveBeenCalledWith('downloads_set_speed_limit', { id, speedLimit: 1024 * 1024, unlimitedWhenAway: false });
   });
 
   test('the status bar shows the overall limit and changes it', async () => {

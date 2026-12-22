@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn labels_deserialize_from_camel_case() {
         let labels: NotificationLabels =
-            serde_json::from_str(r#"{"completed":"a","failed":"b","started":"c","startedMany":"d {count}"}"#).unwrap();
+            serde_json::from_str(r#"{"completed":"a","failed":"b","started":"c","startedMany":"d {count}","whenDone":"e {action}"}"#).unwrap();
         assert_eq!(labels.started_many, "d {count}");
     }
 }

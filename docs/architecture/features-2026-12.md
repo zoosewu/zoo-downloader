@@ -20,10 +20,10 @@
   - 「離開電腦時」下拉：不變（預設）／解除總體上限／改用上限 X KB/s。
   - 「閒置判定」分鐘數，預設 1。
 - 閒置時的上限**取代**原本的總體上限（沒有總體上限也照樣套用 X）。
-- 每個下載的速度限制對話框多一個勾選「離開電腦時解除」（`Task.speedLimitAway`，預設不勾）：閒置時不受自己的上限限制，仍受總體（閒置時的）上限。
+- 每個下載的速度限制對話框多一個勾選「離開電腦時解除」（`Task.unlimitedWhenAway`，預設不勾）：閒置時不受自己的上限限制，仍受總體（閒置時的）上限。
 - 一有輸入立刻恢復。判斷：每 2 秒讀系統最後輸入時間（Windows `GetLastInputInfo`；macOS `CGEventSourceSecondsSinceLastEventType`）。Linux 不支援：選項反灰並說明。
 - 頁尾速度旁顯示「離開模式」。
-- zoo-core：`Config.away: Option<AwayLimit>` 不放進 core；core 只提供 `set_away(bool)`，由 shell 依閒置狀態呼叫；core 依 `Config.speed_limit_away` 與任務的 `speed_limit_away` 決定實際的 rate。
+- zoo-core 不判斷閒置：shell（`src-tauri/src/away.rs`）呼叫 `DownloadManager::set_away`，core 依 `Config.away_limit` 與 `Task.unlimited_when_away` 決定實際的 rate，執行中立刻套用。
 
 ## H. 刪除檔案
 

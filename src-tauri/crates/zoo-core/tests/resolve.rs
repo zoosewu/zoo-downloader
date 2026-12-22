@@ -24,6 +24,7 @@ fn config() -> Config {
         connections_per_task: 2,
         min_split: 64 * KB,
         speed_limit: None,
+        away_limit: Default::default(),
         auto_retry: AutoRetry { enabled: false, max_attempts: 3, interval: Duration::from_millis(50) },
         transfer_retry: RetryPolicy { max_attempts: 2, base_delay: Duration::from_millis(10), max_delay: Duration::from_millis(20) },
         user_agent: None,

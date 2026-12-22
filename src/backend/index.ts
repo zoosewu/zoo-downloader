@@ -30,6 +30,7 @@ import type { TrayLabels } from './bindings/TrayLabels';
 import type { NotificationLabels } from './bindings/NotificationLabels';
 import type { DeepLinkRequest } from './bindings/DeepLinkRequest';
 import type { WhenDone } from './bindings/WhenDone';
+import type { AwayStatus } from './bindings/AwayStatus';
 import type { WhenDoneStatus } from './bindings/WhenDoneStatus';
 
 export type { AppSettings } from './bindings/AppSettings';
@@ -60,6 +61,8 @@ export type { SegmentMap } from './bindings/SegmentMap';
 export type { ActiveRange } from './bindings/ActiveRange';
 export type { Task } from './bindings/Task';
 export type { WhenDone } from './bindings/WhenDone';
+export type { AwayStatus } from './bindings/AwayStatus';
+export type { AwayMode } from './bindings/AwayMode';
 export type { WhenDoneStatus } from './bindings/WhenDoneStatus';
 export type { TaskId } from './bindings/TaskId';
 export type { TaskState } from './bindings/TaskState';
@@ -143,7 +146,7 @@ export const backend = {
     /** The user's note, in any state; empty removes it. */
     setNote: (id: TaskId, note: string) => call<Task>('downloads_set_note', { id, note }),
     /** The download's own limit in bytes per second, besides the overall one; `null` for none. */
-    setSpeedLimit: (id: TaskId, speedLimit: number | null) => call<Task>('downloads_set_speed_limit', { id, speedLimit }),
+    setSpeedLimit: (id: TaskId, speedLimit: number | null, unlimitedWhenAway = false) => call<Task>('downloads_set_speed_limit', { id, speedLimit, unlimitedWhenAway }),
     /** Change the URL or headers of a task that is not running. */
     update: (id: TaskId, update: TaskUpdate) => call<Task>('downloads_update', { id, update }),
     /** `deleteFile`: also move a finished download's file to the recycle bin. */
@@ -184,6 +187,8 @@ export const backend = {
     setTrayLabels: (labels: TrayLabels) => call<null>('app_set_tray_labels', { labels }),
     /** The system notifications in the page's language. */
     setNotificationLabels: (labels: NotificationLabels) => call<null>('app_set_notification_labels', { labels }),
+    /** Whether the user is away from the computer, and whether this system can tell. */
+    awayStatus: () => call<AwayStatus>('app_away_status'),
   },
   whenDone: {
     /** What happens once every download is done (this run only), and its countdown. */
@@ -278,6 +283,8 @@ export const backend = {
     /** Links from web pages are waiting (`deepLinks.take`); the window is already shown. */
     onDeepLink: (handler: () => void) => subscribe<null>('deep-link', () => handler()),
     /** The "when done" choice or its countdown changed; the window is shown when a countdown starts. */
+    /** The user went away from the computer or came back. */
+    onAwayChanged: (handler: (status: AwayStatus) => void) => subscribe('away-changed', handler),
     onWhenDoneChanged: (handler: (status: WhenDoneStatus) => void) => subscribe('when-done-changed', handler),
   },
 };

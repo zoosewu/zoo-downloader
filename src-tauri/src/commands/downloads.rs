@@ -140,9 +140,15 @@ pub async fn downloads_set_note(id: String, note: String, downloads: State<'_, D
 }
 
 /// The download's own limit in bytes per second, besides the overall one; `None` for none.
+/// `unlimited_when_away`: lifted while the user is away from the computer.
 #[tauri::command]
-pub async fn downloads_set_speed_limit(id: String, speed_limit: Option<u64>, downloads: State<'_, Downloads>) -> CmdResult<Task> {
-    Ok(downloads.manager.set_speed_limit(task_id(&id)?, speed_limit).await?)
+pub async fn downloads_set_speed_limit(
+    id: String,
+    speed_limit: Option<u64>,
+    unlimited_when_away: bool,
+    downloads: State<'_, Downloads>,
+) -> CmdResult<Task> {
+    Ok(downloads.manager.set_speed_limit(task_id(&id)?, speed_limit, unlimited_when_away).await?)
 }
 
 #[tauri::command]

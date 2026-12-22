@@ -22,6 +22,7 @@ import { usePageGuards } from './hooks/usePageGuards';
 import { useDownloadSync } from './hooks/useDownloadSync';
 import { useModulesSync } from './hooks/useSiteModules';
 import { useWhenDoneSync } from './hooks/useWhenDone';
+import { useAwaySync } from './hooks/useAway';
 import { WhenDoneCountdown } from './components/WhenDone';
 import CaptchaDialog from './components/CaptchaDialog';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -50,6 +51,7 @@ function App() {
   useDownloadSync(tauriReady);
   useModulesSync(tauriReady);
   useWhenDoneSync(tauriReady);
+  useAwaySync(tauriReady);
   useAutomaticUpdateChecks(tauriReady);
   const { currentPage } = useNavigation();
   const [currentTheme] = useAtom(themeAtom);

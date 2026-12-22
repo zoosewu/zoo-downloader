@@ -49,6 +49,7 @@
     "taskState": ["scheduled", "queued", "running", "paused", "completed", "failed", "cancelled"],
     "theme": ["light", "dark"],
     "speedLimitMode": ["unlimited", "fixed"],
+    "awayMode": ["same", "unlimited", "fixed"],
     "proxyStatus": ["unknown", "verifying", "active", "failed", "blacklisted"]
   }
 }

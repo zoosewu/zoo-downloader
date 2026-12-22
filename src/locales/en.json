@@ -51,7 +51,8 @@
       "timeRemaining": "Time Remaining",
       "activeDownloads": "Active Downloads",
       "completedDownloads": "Completed Downloads",
-      "totalTasks": "Total tasks"
+      "totalTasks": "Total tasks",
+      "awayMode": "Away"
     },
     "details": {
       "selectItem": "Please select a download item to view details",
@@ -128,7 +129,8 @@
     },
     "limit": "Limit {{speed}}",
     "speedLimitEach": "Speed limit for each",
-    "speedLimitOne": "Speed limit for this download"
+    "speedLimitOne": "Speed limit for this download",
+    "unlimitedWhenAway": "Lift while away"
   },
   "settings": {
     "general": "General",
@@ -216,7 +218,14 @@
       "off": "Off",
       "finished": "When a download finishes or fails",
       "all": "When a download starts, finishes or fails"
-    }
+    },
+    "away": {
+      "title": "While away",
+      "same": "As usual",
+      "minutes": "Away after idle for",
+      "unsupported": "This system cannot tell when you are away."
+    },
+    "minutes": "min"
   },
   "proxy": {
     "mode": {

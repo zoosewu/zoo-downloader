@@ -66,4 +66,9 @@ pageUrl: string | null,
  * Bytes per second for this download alone; `None` for no limit of its own. The overall
  * limit (`Config::speed_limit`) applies as well.
  */
-speedLimit: number | null, };
+speedLimit: number | null, 
+/**
+ * While the user is away from the computer (`DownloadManager::set_away`), `speed_limit` does
+ * not apply; the overall limit still does.
+ */
+unlimitedWhenAway: boolean, };

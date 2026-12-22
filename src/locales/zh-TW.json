@@ -51,7 +51,8 @@
       "timeRemaining": "剩餘時間",
       "activeDownloads": "進行中下載",
       "completedDownloads": "已完成下載",
-      "totalTasks": "任務總數"
+      "totalTasks": "任務總數",
+      "awayMode": "離開模式"
     },
     "details": {
       "selectItem": "請選擇一個下載項目以查看詳細資訊",
@@ -128,7 +129,8 @@
     },
     "limit": "上限 {{speed}}",
     "speedLimitEach": "各自的速度限制",
-    "speedLimitOne": "此下載的速度限制"
+    "speedLimitOne": "此下載的速度限制",
+    "unlimitedWhenAway": "離開電腦時解除"
   },
   "settings": {
     "general": "一般",
@@ -216,7 +218,14 @@
       "off": "關閉",
       "finished": "完成與失敗時",
       "all": "開始、完成與失敗時"
-    }
+    },
+    "away": {
+      "title": "離開電腦時",
+      "same": "照平常",
+      "minutes": "閒置多久算離開",
+      "unsupported": "這個系統無法判斷是否離開電腦。"
+    },
+    "minutes": "分鐘"
   },
   "proxy": {
     "mode": {

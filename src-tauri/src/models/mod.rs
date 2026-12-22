@@ -5,7 +5,7 @@ pub mod settings;
 /// which the frontend test suite checks against the TS types as well.
 #[cfg(test)]
 mod enum_contract_tests {
-    use super::settings::{SpeedLimitMode, Theme};
+    use super::settings::{AwayMode, SpeedLimitMode, Theme};
     use serde::Serialize;
     use zoo_core::proxy_pool::ProxyStatus;
     use zoo_core::TaskState;
@@ -35,6 +35,7 @@ mod enum_contract_tests {
             wire(&[SpeedLimitMode::Unlimited, SpeedLimitMode::Fixed]),
             fixture("speedLimitMode")
         );
+        assert_eq!(wire(&[AwayMode::Same, AwayMode::Unlimited, AwayMode::Fixed]), fixture("awayMode"));
         assert_eq!(
             wire(&[ProxyStatus::Unknown, ProxyStatus::Verifying, ProxyStatus::Active,
                    ProxyStatus::Failed, ProxyStatus::Blacklisted]),

@@ -8,7 +8,8 @@ import { settingsAtom } from '../stores/settingsStore';
 import BrowserExtensionSection from './BrowserExtensionSection';
 import { SectionedPanel, SettingRow, SettingsGroup } from './settings/layout';
 import { ChoiceField, NumberField } from './settings/fields';
-import { SpeedLimitField, useOverallSpeedLimit } from './SpeedLimit';
+import { AwayLimitField, SpeedLimitField, useOverallSpeedLimit } from './SpeedLimit';
+import { useAway } from '../hooks/useAway';
 import { useUpdateSettings } from '../hooks/useUpdateSettings';
 
 type Clipboard = 'off' | 'ask' | 'start';
@@ -34,6 +35,7 @@ function Download() {
   const settings = useAtomValue(settingsAtom);
   const update = useUpdateSettings();
   const overall = useOverallSpeedLimit();
+  const awaySupported = useAway()?.supported ?? true;
 
   const pickFolder = async () => {
     const selected = await open({ directory: true, multiple: false, defaultPath: settings.defaultDownloadDir });
@@ -72,6 +74,26 @@ function Download() {
         control={<NumberField value={settings.threadCount} min={1} max={32} onCommit={(n) => update({ threadCount: n ?? 8 })} />}
       />
       <SettingRow label={t('settings.speedLimit')} control={<SpeedLimitField {...overall} />} />
+      <SettingRow
+        label={t('settings.away.title')}
+        description={awaySupported ? undefined : t('settings.away.unsupported')}
+        disabled={!awaySupported}
+        control={<AwayLimitField />}
+      />
+      <SettingRow
+        label={t('settings.away.minutes')}
+        disabled={!awaySupported}
+        control={
+          <NumberField
+            value={settings.awayMinutes}
+            min={1}
+            max={120}
+            unit={t('settings.minutes')}
+            disabled={!awaySupported}
+            onCommit={(n) => update({ awayMinutes: n ?? 1 })}
+          />
+        }
+      />
     </SettingsGroup>
   );
 }

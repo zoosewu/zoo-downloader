@@ -18,6 +18,15 @@ pub struct AppSettings {
     pub thread_count: usize,                     // connections per download, default 8
     pub speed_limit_mode: SpeedLimitMode,
     pub speed_limit_kbps: Option<u64>,
+    /// The overall limit while the user is away from the computer.
+    #[serde(default)]
+    pub away_mode: AwayMode,
+    /// For `AwayMode::Fixed`.
+    #[serde(default)]
+    pub away_limit_kbps: Option<u64>,
+    /// Minutes without keyboard or mouse input that count as away.
+    #[serde(default = "default_away_minutes")]
+    pub away_minutes: u32,
 
     // Proxy settings
     pub enable_proxy: bool,
@@ -83,6 +92,20 @@ fn default_true() -> bool {
     true
 }
 
+fn default_away_minutes() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum AwayMode {
+    /// The overall limit stays as it is.
+    #[default]
+    Same,
+    Unlimited,
+    Fixed,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
@@ -107,6 +130,9 @@ impl Default for AppSettings {
             thread_count: 8,
             speed_limit_mode: SpeedLimitMode::Unlimited,
             speed_limit_kbps: None,
+            away_mode: AwayMode::Same,
+            away_limit_kbps: None,
+            away_minutes: default_away_minutes(),
             enable_proxy: false,
             proxy_fallback_direct: true,
             proxy_verification_interval_hours: 24,
@@ -143,6 +169,11 @@ impl AppSettings {
             speed_limit: match self.speed_limit_mode {
                 SpeedLimitMode::Fixed => self.speed_limit_kbps.filter(|&k| k > 0).map(|k| k * 1024),
                 SpeedLimitMode::Unlimited => None,
+            },
+            away_limit: match (self.away_mode, self.away_limit_kbps.filter(|&k| k > 0)) {
+                (AwayMode::Same, _) | (AwayMode::Fixed, None) => zoo_core::AwayLimit::Same,
+                (AwayMode::Unlimited, _) => zoo_core::AwayLimit::Unlimited,
+                (AwayMode::Fixed, Some(kbps)) => zoo_core::AwayLimit::Limit(kbps * 1024),
             },
             auto_retry: zoo_core::AutoRetry {
                 enabled: self.auto_retry_enabled,
@@ -204,6 +235,10 @@ mod tests {
         assert!(!c.auto_retry.enabled);
         assert_eq!(c.auto_retry.max_attempts, 7);
         assert_eq!(c.auto_retry.interval.as_secs(), 9);
+
+        assert_eq!(c.away_limit, zoo_core::AwayLimit::Same);
+        let away = AppSettings { away_mode: AwayMode::Fixed, away_limit_kbps: Some(500), ..s.clone() }.engine_config();
+        assert_eq!(away.away_limit, zoo_core::AwayLimit::Limit(500 * 1024));
 
         let unlimited = AppSettings { speed_limit_mode: SpeedLimitMode::Unlimited, ..s }.engine_config();
         assert_eq!(unlimited.speed_limit, None);

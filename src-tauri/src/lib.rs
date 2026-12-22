@@ -1,6 +1,7 @@
 // Zoo Downloader - Tauri shell over zoo-core
 mod add_window;
 mod app_window;
+mod away;
 mod browser_bridge;
 mod clipboard_watch;
 mod commands;
@@ -37,6 +38,7 @@ use commands::settings::{
     settings_update, SettingsState,
 };
 use deep_link::deep_link_take;
+use away::app_away_status;
 use when_done::{when_done_cancel, when_done_run_now, when_done_set, when_done_status};
 use add_window::{add_window_import, add_window_open, add_window_take};
 use commands::urls::{urls_inspect, urls_list};
@@ -130,6 +132,7 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             add_window_take,
             add_window_import,
             deep_link_take,
+            app_away_status,
             when_done_status,
             when_done_set,
             when_done_cancel,
@@ -192,6 +195,7 @@ pub fn run() {
         .manage(deep_link::Pending::default())
         .manage(clipboard_watch::OwnCopy::default())
         .manage(when_done::State::default())
+        .manage(away::Away::default())
         // App commands answer the main window only. Captcha windows show other sites' pages and
         // must not reach the app (capabilities cover plugin commands, not these).
         .invoke_handler(move |invoke| {
@@ -220,6 +224,7 @@ pub fn run() {
             tauri::async_runtime::block_on(when_done::init(app.handle()));
             downloads::forward_events(app.handle().clone());
             downloads::forward_proxy_changes(app.handle().clone());
+            away::start(app.handle().clone());
 
             browser_bridge::start(app.handle().clone());
             deep_link::init(app.handle());

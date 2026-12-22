@@ -18,7 +18,7 @@ use crate::part_file::PartFile;
 use crate::rate::RateLimiter;
 use crate::resolve::{self, Answers, Memory, Resolver};
 use crate::store::JsonStore;
-use crate::task::{AddRequest, Config, Event, Phase, ProgressTick, SegmentMap, StartMode, Task, TaskId, TaskState, TaskUpdate};
+use crate::task::{AddRequest, AwayLimit, Config, Event, Phase, ProgressTick, SegmentMap, StartMode, Task, TaskId, TaskState, TaskUpdate};
 use crate::transfer::{self, Ctx, Progress, TransferSpec};
 use chrono::{DateTime, Utc};
 use std::collections::{HashMap, VecDeque};
@@ -53,7 +53,8 @@ enum Cmd {
     MoveBefore(TaskId, Option<TaskId>, Reply<Task>),
     SetTags(TaskId, Vec<String>, Reply<Task>),
     SetNote(TaskId, String, Reply<Task>),
-    SetSpeedLimit(TaskId, Option<u64>, Reply<Task>),
+    SetSpeedLimit(TaskId, Option<u64>, bool, Reply<Task>),
+    SetAway(bool),
     PauseAll(oneshot::Sender<Vec<Task>>),
     ResumeAll(oneshot::Sender<Vec<Task>>),
     ClearFinished(oneshot::Sender<Vec<TaskId>>),
@@ -112,6 +113,7 @@ impl DownloadManager {
             shutting_down: false,
             rev,
             sites: HashMap::new(),
+            away: false,
         };
         tokio::spawn(actor.run(cmd_rx, job_rx));
         Ok(Self { tx, events })
@@ -157,8 +159,15 @@ impl DownloadManager {
     }
     /// Drop the task from the list. Partial data is deleted; a finished file is kept.
     /// This download's own limit in bytes per second; `None` (or zero) for none. Applies at once.
-    pub async fn set_speed_limit(&self, id: TaskId, bytes_per_sec: Option<u64>) -> Result<Task, CoreError> {
-        self.ask(|r| Cmd::SetSpeedLimit(id, bytes_per_sec, r)).await?
+    /// `unlimited_when_away`: see `Task::unlimited_when_away`.
+    pub async fn set_speed_limit(&self, id: TaskId, bytes_per_sec: Option<u64>, unlimited_when_away: bool) -> Result<Task, CoreError> {
+        self.ask(|r| Cmd::SetSpeedLimit(id, bytes_per_sec, unlimited_when_away, r)).await?
+    }
+
+    /// Whether the user is away from the computer: switches to `Config::away_limit` and lifts
+    /// the limits of tasks that are `unlimited_when_away`. Applies at once.
+    pub fn set_away(&self, away: bool) {
+        let _ = self.tx.send(Cmd::SetAway(away));
     }
 
     pub async fn remove(&self, id: TaskId) -> Result<(), CoreError> {
@@ -276,6 +285,8 @@ struct Actor {
     /// Last revision handed out; see `Task::rev`.
     rev: u64,
     sites: HashMap<String, SiteGate>,
+    /// The user is away from the computer (`DownloadManager::set_away`).
+    away: bool,
 }
 
 impl Actor {
@@ -342,8 +353,13 @@ impl Actor {
             Cmd::SetNote(id, note, reply) => {
                 let _ = reply.send(self.set_note(id, &note));
             }
-            Cmd::SetSpeedLimit(id, limit, reply) => {
-                let _ = reply.send(self.set_speed_limit(id, limit));
+            Cmd::SetSpeedLimit(id, limit, when_away, reply) => {
+                let _ = reply.send(self.set_speed_limit(id, limit, when_away));
+            }
+            Cmd::SetAway(away) => {
+                self.away = away;
+                self.apply_rates();
+                return; // nothing saved changed
             }
             Cmd::SetTags(id, tags, reply) => {
                 let _ = reply.send(self.set_tags(id, tags));
@@ -371,8 +387,8 @@ impl Actor {
                 let _ = reply.send(self.tasks.clone());
             }
             Cmd::UpdateConfig(cfg) => {
-                self.rate.set_rate(cfg.speed_limit);
                 self.cfg = cfg;
+                self.apply_rates();
                 self.drop_unknown_tags();
                 self.pump();
             }
@@ -424,6 +440,7 @@ impl Actor {
             note: tidy_note(&req.note),
             page_url: req.page_url.filter(|u| !u.trim().is_empty()),
             speed_limit: None,
+            unlimited_when_away: false,
         };
         self.tasks.push(task.clone());
         self.emit(Event::Upserted(task.clone()));
@@ -453,12 +470,44 @@ impl Actor {
         self.set(id, |t| t.note = note)
     }
 
-    fn set_speed_limit(&mut self, id: TaskId, limit: Option<u64>) -> Result<Task, CoreError> {
+    fn set_speed_limit(&mut self, id: TaskId, limit: Option<u64>, unlimited_when_away: bool) -> Result<Task, CoreError> {
         let limit = limit.filter(|&l| l > 0);
+        let task = self.set(id, |t| {
+            t.speed_limit = limit;
+            t.unlimited_when_away = unlimited_when_away;
+        })?;
         if let Some(job) = self.jobs.get(&id) {
-            job.rate.set_rate(limit);
+            job.rate.set_rate(self.own_rate(&task));
         }
-        self.set(id, |t| t.speed_limit = limit)
+        Ok(task)
+    }
+
+    /// The overall limit now (the user may be away).
+    fn overall_rate(&self) -> Option<u64> {
+        match (self.away, self.cfg.away_limit) {
+            (true, AwayLimit::Unlimited) => None,
+            (true, AwayLimit::Limit(rate)) => Some(rate),
+            _ => self.cfg.speed_limit,
+        }
+    }
+
+    /// A task's own limit now.
+    fn own_rate(&self, task: &Task) -> Option<u64> {
+        if self.away && task.unlimited_when_away {
+            None
+        } else {
+            task.speed_limit
+        }
+    }
+
+    /// After the limits or `away` changed: running transfers follow at once.
+    fn apply_rates(&self) {
+        self.rate.set_rate(self.overall_rate());
+        for (id, job) in &self.jobs {
+            if let Some(task) = self.tasks.iter().find(|t| t.id == *id) {
+                job.rate.set_rate(self.own_rate(task));
+            }
+        }
     }
 
     /// After categories were deleted.
@@ -713,7 +762,7 @@ impl Actor {
         let ctx = Ctx {
             conn: self.conn.clone(),
             rate: self.rate.clone(),
-            own_rate: Arc::new(RateLimiter::new(task.speed_limit)),
+            own_rate: Arc::new(RateLimiter::new(self.own_rate(task))),
             progress: Arc::new(Progress::starting_at(task.downloaded, task.total)),
             cancel: CancellationToken::new(),
         };

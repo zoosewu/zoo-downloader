@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use zoo_core::connection::Direct;
 use zoo_core::transfer::RetryPolicy;
-use zoo_core::{AddRequest, AutoRetry, Config, CoreError, DownloadManager, Event, StartMode, Task, TaskId, TaskState};
+use zoo_core::{AddRequest, AutoRetry, AwayLimit, Config, CoreError, DownloadManager, Event, StartMode, Task, TaskId, TaskState};
 
 const KB: u64 = 1024;
 
@@ -19,6 +19,7 @@ fn config() -> Config {
         connections_per_task: 2,
         min_split: 64 * KB,
         speed_limit: None,
+        away_limit: Default::default(),
         auto_retry: AutoRetry { enabled: false, max_attempts: 3, interval: Duration::from_millis(50) },
         transfer_retry: RetryPolicy { max_attempts: 2, base_delay: Duration::from_millis(10), max_delay: Duration::from_millis(20) },
         user_agent: None,
@@ -106,7 +107,7 @@ async fn a_download_keeps_to_its_own_speed_limit_until_it_is_lifted() {
     let m = start(config(), store.path());
     let task = m.add(req(fx.url("/file/600000"), dir.path(), StartMode::Later)).await.unwrap();
 
-    let limited = m.set_speed_limit(task.id, Some(50 * KB)).await.unwrap();
+    let limited = m.set_speed_limit(task.id, Some(50 * KB), false).await.unwrap();
     assert_eq!(limited.speed_limit, Some(50 * KB));
     m.resume(task.id).await.unwrap();
     tokio::time::sleep(Duration::from_millis(1500)).await;
@@ -116,9 +117,43 @@ async fn a_download_keeps_to_its_own_speed_limit_until_it_is_lifted() {
     assert!(slow.downloaded < 200 * KB, "downloaded {} under a 50 KiB/s limit", slow.downloaded);
 
     // Lifted while running: the rest comes at full speed.
-    assert_eq!(m.set_speed_limit(task.id, None).await.unwrap().speed_limit, None);
+    assert_eq!(m.set_speed_limit(task.id, None, false).await.unwrap().speed_limit, None);
     let done = wait_until(&m, task.id, 5, |t| t.state == TaskState::Completed).await;
     assert_downloaded(&done, 600_000);
+}
+
+/// Away: the overall limit becomes `away_limit`, and a task's own limit is lifted only if it
+/// asked for that.
+#[tokio::test]
+async fn away_switches_the_overall_limit_and_lifts_chosen_own_limits() {
+    let fx = Fixture::start().await;
+    let (dir, store) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let cfg = Config { speed_limit: Some(50 * KB), away_limit: AwayLimit::Unlimited, ..config() };
+    let m = start(cfg, store.path());
+    let overall = m.add(req(fx.url("/file/600000"), dir.path(), StartMode::Now)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(get(&m, overall.id).await.downloaded < 200 * KB, "held by the overall limit");
+    m.set_away(true);
+    let done = wait_until(&m, overall.id, 5, |t| t.state == TaskState::Completed).await;
+    assert_downloaded(&done, 600_000);
+
+    // Its own limit stays unless the task lifts it when away.
+    let kept = m.add(req(fx.url("/file/600001"), dir.path(), StartMode::Later)).await.unwrap();
+    m.set_speed_limit(kept.id, Some(50 * KB), false).await.unwrap();
+    let lifted = m.add(req(fx.url("/file/600002"), dir.path(), StartMode::Later)).await.unwrap();
+    assert!(m.set_speed_limit(lifted.id, Some(50 * KB), true).await.unwrap().unlimited_when_away);
+    m.resume(kept.id).await.unwrap();
+    m.resume(lifted.id).await.unwrap();
+    let done = wait_until(&m, lifted.id, 5, |t| t.state == TaskState::Completed).await;
+    assert_downloaded(&done, 600_002);
+    let kept_now = get(&m, kept.id).await;
+    assert_eq!(kept_now.state, TaskState::Running);
+    assert!(kept_now.downloaded < 400 * KB, "kept its own limit: {}", kept_now.downloaded);
+
+    // Back: the kept one is still held; the overall limit returns too.
+    m.set_away(false);
+    m.set_speed_limit(kept.id, None, false).await.unwrap();
+    m.pause(kept.id).await.unwrap();
 }
 
 #[tokio::test]
