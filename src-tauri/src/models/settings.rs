@@ -37,6 +37,9 @@ pub struct AppSettings {
 
     // UI settings
     pub enable_clipboard_monitoring: bool,
+    /// Deleted download files go to the recycle bin (else they are deleted for good).
+    #[serde(default = "default_true")]
+    pub delete_to_trash: bool,
     /// Downloads the browser extension sends start at once, unless their module says otherwise
     /// (each module has its own switch). Off: they wait in the add window.
     #[serde(default)]
@@ -137,6 +140,7 @@ impl Default for AppSettings {
             proxy_fallback_direct: true,
             proxy_verification_interval_hours: 24,
             enable_clipboard_monitoring: true,
+            delete_to_trash: true,
             auto_start_browser: true,
             auto_start_copied: true,
             enable_notifications: true,

@@ -125,6 +125,19 @@ function System() {
         control={<Switch checked={settings.enableSystemTray} onChange={(e) => update({ enableSystemTray: e.target.checked })} />}
       />
       <SettingRow
+        label={t('settings.deleteFiles.label')}
+        control={
+          <ChoiceField<'trash' | 'permanent'>
+            value={settings.deleteToTrash ? 'trash' : 'permanent'}
+            onChange={(next) => update({ deleteToTrash: next === 'trash' })}
+            options={[
+              { value: 'trash', label: t('settings.deleteFiles.trash') },
+              { value: 'permanent', label: t('settings.deleteFiles.permanent') },
+            ]}
+          />
+        }
+      />
+      <SettingRow
         label={t('settings.startup.label')}
         control={
           <ChoiceField<Startup>

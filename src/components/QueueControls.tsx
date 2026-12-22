@@ -1,10 +1,11 @@
-// Queue controls component - pause all, resume all, clear completed
+// Queue controls: resume all, pause all, and a clear menu (finished downloads, or those whose file is gone).
 import React from 'react';
-import { Button } from '@mui/material';
+import { Button, Menu, MenuItem } from '@mui/material';
 import {
   PauseCircle as PauseIcon,
   PlayCircle as PlayIcon,
   DeleteSweep as ClearIcon,
+  ArrowDropDown as MoreIcon,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
@@ -24,8 +25,10 @@ const QueueControls: React.FC<QueueControlsProps> = ({ onControlError }) => {
   const completedCount = counts.completed + counts.cancelled;
   const actions = useDownloadActions();
   const [loading, setLoading] = React.useState<string | null>(null);
+  const [clearMenu, setClearMenu] = React.useState<HTMLElement | null>(null);
 
   const run = (name: string, action: () => Promise<void>) => async () => {
+    setClearMenu(null);
     setLoading(name);
     try {
       await action();
@@ -39,6 +42,7 @@ const QueueControls: React.FC<QueueControlsProps> = ({ onControlError }) => {
   const handlePauseAll = run('pause', actions.pauseAll);
   const handleResumeAll = run('resume', actions.resumeAll);
   const handleClearCompleted = run('clear', actions.clearFinished);
+  const handleRemoveMissing = run('clear', actions.removeMissing);
 
   // Counts live in the sidebar and the status bar; the toolbar only enables what can run.
   return (
@@ -62,11 +66,17 @@ const QueueControls: React.FC<QueueControlsProps> = ({ onControlError }) => {
         <Button
           color="inherit"
           startIcon={<ClearIcon fontSize="small" />}
-          onClick={handleClearCompleted}
+          endIcon={<MoreIcon fontSize="small" />}
+          onClick={(e) => setClearMenu(e.currentTarget)}
           disabled={completedCount === 0 || loading !== null}
+          aria-haspopup="menu"
         >
-          {t('downloads.actions.clearCompleted')}
+          {t('downloads.actions.clear')}
         </Button>
+        <Menu anchorEl={clearMenu} open={clearMenu !== null} onClose={() => setClearMenu(null)}>
+          <MenuItem onClick={handleClearCompleted}>{t('downloads.actions.clearCompleted')}</MenuItem>
+          <MenuItem onClick={handleRemoveMissing}>{t('downloads.actions.removeMissing')}</MenuItem>
+        </Menu>
     </>
   );
 };

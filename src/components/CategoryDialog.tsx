@@ -1,5 +1,5 @@
-// Create or edit a category: a name, "all / any rules match", and the rules. Rules tag
-// downloads when they are added; existing downloads keep their categories.
+// Create or edit a category: a name, where its downloads are saved, "all / any rules match",
+// and the rules. Rules tag downloads when they are added; existing downloads keep their categories.
 import React, { useEffect, useState } from 'react';
 import {
   Box,
@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  InputAdornment,
   MenuItem,
   Stack,
   TextField,
@@ -18,7 +19,8 @@ import {
   Typography,
 } from '@mui/material';
 import DialogError from './DialogError';
-import { Add as AddIcon, Close as RemoveIcon } from '@mui/icons-material';
+import { Add as AddIcon, Close as RemoveIcon, FolderOpen as FolderIcon } from '@mui/icons-material';
+import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import type { Category, Matching, Rule, Target } from '../backend';
 
@@ -68,6 +70,7 @@ interface Props {
 const CategoryDialog: React.FC<Props> = ({ category, onClose, onSave }) => {
   const { t } = useTranslation();
   const [name, setName] = useState('');
+  const [folder, setFolder] = useState('');
   const [matching, setMatching] = useState<Matching>('any');
   const [rules, setRules] = useState<Draft[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +79,7 @@ const CategoryDialog: React.FC<Props> = ({ category, onClose, onSave }) => {
   useEffect(() => {
     if (!category) return;
     setName(category.name);
+    setFolder(category.folder);
     setMatching(category.match);
     setRules(category.rules.map(toDraft));
     setError(null);
@@ -91,6 +95,7 @@ const CategoryDialog: React.FC<Props> = ({ category, onClose, onSave }) => {
       await onSave({
         id: category?.id || crypto.randomUUID(),
         name: name.trim(),
+        folder: folder.trim(),
         match: matching,
         rules: rules.filter((r) => r.text.trim()).map(toRule),
       });
@@ -110,6 +115,33 @@ const CategoryDialog: React.FC<Props> = ({ category, onClose, onSave }) => {
       <DialogContent>
         <Stack spacing={1.5} sx={{ pt: 1 }}>
           <TextField label={t('categories.name')} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          <TextField
+            label={t('categories.folder')}
+            value={folder}
+            placeholder={t('categories.folderPlaceholder')}
+            onChange={(e) => setFolder(e.target.value)}
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { spellCheck: false },
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <Tooltip title={t('settings.selectPath')}>
+                      <IconButton
+                        edge="end"
+                        onClick={async () => {
+                          const picked = await open({ directory: true, multiple: false });
+                          if (typeof picked === 'string') setFolder(picked);
+                        }}
+                      >
+                        <FolderIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Typography variant="body2" color="text.secondary">

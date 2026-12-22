@@ -18,6 +18,10 @@ pub struct Category {
     #[ts(rename = "match")]
     pub matching: Matching,
     pub rules: Vec<Rule>,
+    /// Where its downloads are saved: empty keeps the folder they were added with, a relative
+    /// path is inside that folder, a full path is used as is (`naming::place`).
+    #[serde(default)]
+    pub folder: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -51,6 +55,8 @@ pub enum Target {
 #[derive(Debug, Clone, Default)]
 pub struct Classifier {
     categories: Vec<(String, Matching, Vec<Compiled>)>,
+    /// Category id -> its folder, for those that have one, in list order.
+    folders: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -67,7 +73,7 @@ impl Classifier {
     /// Checks the categories; errors say what to fix.
     pub fn new(categories: &[Category]) -> Result<Self, CoreError> {
         let mut seen = std::collections::HashSet::new();
-        let mut compiled = Vec::new();
+        let (mut compiled, mut folders) = (Vec::new(), Vec::new());
         for c in categories {
             let invalid = |why: String| CoreError::Invalid(format!("category {:?}: {why}", c.name));
             if c.id.is_empty() || !seen.insert(c.id.as_str()) {
@@ -78,12 +84,24 @@ impl Classifier {
             }
             let rules = c.rules.iter().map(|r| compile(r).map_err(&invalid)).collect::<Result<_, _>>()?;
             compiled.push((c.id.clone(), c.matching, rules));
+            let folder = c.folder.trim();
+            if folder.split(['/', '\\']).any(|part| part.trim() == "..") {
+                return Err(invalid("its folder may not contain \"..\"".into()));
+            }
+            if !folder.is_empty() {
+                folders.push((c.id.clone(), folder.to_string()));
+            }
         }
-        Ok(Self { categories: compiled })
+        Ok(Self { categories: compiled, folders })
     }
 
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.categories.iter().map(|(id, ..)| id.as_str())
+    }
+
+    /// The folder of the first category in `tags` (in list order) that has one.
+    pub fn folder(&self, tags: &[String]) -> Option<&str> {
+        self.folders.iter().find(|(id, _)| tags.contains(id)).map(|(_, folder)| folder.as_str())
     }
 
     /// The categories a download of `url` saved as `name` belongs to.
@@ -177,7 +195,7 @@ mod tests {
     use super::*;
 
     fn cat(id: &str, matching: Matching, rules: Vec<Rule>) -> Category {
-        Category { id: id.into(), name: id.into(), matching, rules }
+        Category { id: id.into(), name: id.into(), matching, rules, folder: String::new() }
     }
 
     fn strings(v: &[&str]) -> Vec<String> {
@@ -228,7 +246,21 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&c).unwrap(),
             serde_json::json!({ "id": "v", "name": "v", "match": "all",
-                "rules": [{ "kind": "contains", "target": "filename", "text": "x" }] })
+                "rules": [{ "kind": "contains", "target": "filename", "text": "x" }], "folder": "" })
         );
+        // Saved before categories had folders.
+        let old: Category = serde_json::from_value(serde_json::json!({ "id": "v", "name": "v", "match": "all", "rules": [] })).unwrap();
+        assert_eq!(old.folder, "");
+    }
+
+    #[test]
+    fn the_first_category_with_a_folder_places_the_download() {
+        let with = |id: &str, folder: &str| Category { folder: folder.into(), ..cat(id, Matching::Any, vec![]) };
+        let c = Classifier::new(&[with("a", ""), with("b", "Videos"), with("c", "D:/Other")]).unwrap();
+        assert_eq!(c.folder(&strings(&["c", "b"])), Some("Videos"), "list order, not tag order");
+        assert_eq!(c.folder(&strings(&["a"])), None);
+        assert_eq!(c.folder(&[]), None);
+        let up = Classifier::new(&[with("x", "a/../../b")]).unwrap_err().to_string();
+        assert!(up.contains(".."), "{up}");
     }
 }

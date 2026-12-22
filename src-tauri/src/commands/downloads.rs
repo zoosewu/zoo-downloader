@@ -27,16 +27,6 @@ async fn target_dir(dir: Option<String>, settings: &SettingsState) -> CmdResult<
     Ok(dir)
 }
 
-/// `dir` plus a folder inside a share (`a/b`), each part made a safe name, so nothing a site
-/// says can lead outside `dir`.
-fn inside(dir: PathBuf, folder: Option<&str>) -> PathBuf {
-    folder
-        .into_iter()
-        .flat_map(|f| f.split(['/', '\\']))
-        .filter(|part| !matches!(part.trim(), "" | "." | ".."))
-        .fold(dir, |dir, part| dir.join(zoo_core::naming::sanitize(part)))
-}
-
 fn ensure_dir(dir: &Path) -> CmdResult<()> {
     std::fs::create_dir_all(dir)
         .map_err(|e| CommandError::new("io", format!("cannot use download folder {}: {e}", dir.display())))
@@ -57,12 +47,12 @@ pub async fn downloads_add(
     downloads: State<'_, Downloads>,
     settings: State<'_, SettingsState>,
 ) -> CmdResult<Task> {
-    let dir = inside(target_dir(dir, &settings).await?, folder.as_deref());
-    ensure_dir(&dir)?;
+    // The core puts the file in its category's folder, then the share's folders (`naming::place`).
     let req = AddRequest {
         url,
         filename,
-        dir,
+        dir: target_dir(dir, &settings).await?,
+        subfolder: folder.unwrap_or_default(),
         start,
         headers: headers.unwrap_or_default(),
         tags,
@@ -84,7 +74,7 @@ pub async fn add_now(
     page_url: Option<String>,
 ) -> CmdResult<Task> {
     let dir = target_dir(None, settings).await?;
-    let req = AddRequest { url, filename, dir, start: StartMode::Now, headers, tags: None, answers, note: String::new(), page_url };
+    let req = AddRequest { url, filename, dir, subfolder: String::new(), start: StartMode::Now, headers, tags: None, answers, note: String::new(), page_url };
     Ok(downloads.manager.add(req).await?)
 }
 
@@ -156,20 +146,124 @@ pub async fn downloads_set_tags(id: String, tags: Vec<String>, downloads: State<
     Ok(downloads.manager.set_tags(task_id(&id)?, tags).await?)
 }
 
+/// Removing discards a partial download; `delete_file` also deletes a finished one's file (gone
+/// already is fine): to the recycle bin unless the settings say otherwise or `permanent`. A
+/// drive without a recycle bin fails with `noTrash` and removes nothing, so the user can be asked.
 #[tauri::command]
-pub async fn downloads_remove(id: String, delete_file: Option<bool>, downloads: State<'_, Downloads>) -> CmdResult<()> {
-    // Removing discards a partial download; `delete_file` also takes a finished one, to the
-    // recycle bin so a slip can be undone.
-    let file = match delete_file {
-        Some(true) => finished_file(&downloads, &id).await.ok(),
-        _ => None,
-    };
-    downloads.manager.remove(task_id(&id)?).await?;
-    if let Some(path) = file {
-        trash::delete(&path)
-            .map_err(|e| CommandError::new("io", format!("removed, but cannot move {} to the recycle bin: {e}", path.display())))?;
+pub async fn downloads_remove(
+    id: String,
+    delete_file: Option<bool>,
+    permanent: Option<bool>,
+    downloads: State<'_, Downloads>,
+    settings: State<'_, SettingsState>,
+) -> CmdResult<()> {
+    let task_id = task_id(&id)?;
+    let task = downloads.manager.list().await?.into_iter().find(|t| t.id == task_id).ok_or(zoo_core::CoreError::NotFound)?;
+    let file = task.final_path.clone().filter(|path| delete_file == Some(true) && path.is_file());
+    if let Some(path) = &file {
+        let (to_trash, categories) = {
+            let s = settings.settings.lock().await;
+            (s.delete_to_trash && permanent != Some(true), s.engine_config().categories)
+        };
+        if to_trash {
+            trash::delete(path).map_err(|e| {
+                CommandError::new("noTrash", format!("cannot move {} to the recycle bin: {e}", path.display()))
+            })?;
+        } else {
+            std::fs::remove_file(path).map_err(|e| CommandError::new("io", format!("cannot delete {}: {e}", path.display())))?;
+        }
+        remove_empty_folders(&task, path, &categories);
     }
+    downloads.manager.remove(task_id).await?;
     Ok(())
+}
+
+/// After deleting `file`: the folders the app made for it (a category's, a share's) go too
+/// once empty, up to the folder the download was added with. A full category path is the
+/// user's own folder: only the share's folders inside it go.
+fn remove_empty_folders(task: &Task, file: &Path, categories: &zoo_core::Classifier) {
+    if task.base_dir.as_os_str().is_empty() {
+        return;
+    }
+    let Some(parent) = file.parent() else { return };
+    let category_root = zoo_core::naming::place(&task.base_dir, categories.folder(&task.tags), "");
+    let stop = if parent.starts_with(&task.base_dir) { task.base_dir.as_path() } else { category_root.as_path() };
+    for dir in parent.ancestors().take_while(|d| *d != stop && d.starts_with(stop)) {
+        // Fails, and stops, at the first folder that is not empty.
+        if std::fs::remove_dir(dir).is_err() {
+            break;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn task(base: &Path, tags: &[&str]) -> Task {
+        let mut t: Task = serde_json::from_value(serde_json::json!({
+            "id": TaskId::new(), "url": "https://example.com/a", "name": "a", "dir": base,
+            "finalPath": null, "state": "completed", "error": null, "downloaded": 0, "total": null,
+            "createdAt": "2026-01-01T00:00:00Z", "startedAt": null, "finishedAt": null,
+            "scheduledAt": null, "retryCount": 0, "nextRetryAt": null
+        }))
+        .unwrap();
+        t.base_dir = base.to_path_buf();
+        t.tags = tags.iter().map(|s| s.to_string()).collect();
+        t
+    }
+
+    #[test]
+    fn empty_folders_the_app_made_go_with_the_file() {
+        let root = tempfile::tempdir().unwrap();
+        let base = root.path().join("dl");
+        let own = root.path().join("own");
+        let categories = zoo_core::Classifier::new(&[
+            zoo_core::Category { id: "v".into(), name: "v".into(), matching: zoo_core::category::Matching::Any, rules: vec![], folder: "Videos".into() },
+            zoo_core::Category { id: "o".into(), name: "o".into(), matching: zoo_core::category::Matching::Any, rules: vec![], folder: own.to_string_lossy().into() },
+        ])
+        .unwrap();
+
+        // In a category folder inside the download folder, with a share's folders.
+        let deep = base.join("Videos").join("share").join("sub");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(base.join("keep.txt"), "").unwrap();
+        remove_empty_folders(&task(&base, &["v"]), &deep.join("a"), &categories);
+        assert!(!base.join("Videos").exists());
+        assert!(base.join("keep.txt").exists(), "the download folder stays");
+
+        // A folder with something else in it stays, and so do the ones above it.
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(base.join("Videos").join("other"), "").unwrap();
+        remove_empty_folders(&task(&base, &["v"]), &deep.join("a"), &categories);
+        assert!(!base.join("Videos").join("share").exists());
+        assert!(base.join("Videos").join("other").exists());
+
+        // A full category path: the user's folder stays even when empty.
+        let in_own = own.join("share");
+        std::fs::create_dir_all(&in_own).unwrap();
+        remove_empty_folders(&task(&base, &["o"]), &in_own.join("a"), &categories);
+        assert!(!in_own.exists());
+        assert!(own.is_dir());
+    }
+}
+
+/// Remove finished downloads whose file is gone (moved or deleted outside the app); never
+/// touches a file. Returns the removed ids.
+#[tauri::command]
+pub async fn downloads_remove_missing(downloads: State<'_, Downloads>) -> CmdResult<Vec<TaskId>> {
+    let missing: Vec<TaskId> = downloads
+        .manager
+        .list()
+        .await?
+        .into_iter()
+        .filter(|t| t.state == zoo_core::TaskState::Completed && !t.final_path.as_deref().is_some_and(Path::is_file))
+        .map(|t| t.id)
+        .collect();
+    for id in &missing {
+        downloads.manager.remove(*id).await?;
+    }
+    Ok(missing)
 }
 
 /// Open a finished download with its default app.
@@ -200,6 +294,19 @@ async fn finished_file(downloads: &Downloads, id: &str) -> CmdResult<PathBuf> {
         .ok_or_else(|| CommandError::new("notFound", "the downloaded file is not there any more"))
 }
 
+/// The folder the task's category puts it in, when it is somewhere else (a finished download
+/// stays put until `downloads_relocate`).
+#[tauri::command]
+pub async fn downloads_relocation(id: String, downloads: State<'_, Downloads>) -> CmdResult<Option<PathBuf>> {
+    Ok(downloads.manager.relocation(task_id(&id)?).await?)
+}
+
+/// Move a task that is not running, with its file, to its category's folder.
+#[tauri::command]
+pub async fn downloads_relocate(id: String, downloads: State<'_, Downloads>) -> CmdResult<Task> {
+    Ok(downloads.manager.relocate(task_id(&id)?).await?)
+}
+
 /// Move a task in front of `before` (or to the end); queued tasks start in list order.
 #[tauri::command]
 pub async fn downloads_move(id: String, before: Option<String>, downloads: State<'_, Downloads>) -> CmdResult<Task> {
@@ -228,18 +335,4 @@ pub async fn downloads_segments(id: String, downloads: State<'_, Downloads>) -> 
     Ok(downloads.manager.segments(task_id(&id)?).await?)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
 
-    #[test]
-    fn share_folders_stay_inside_the_download_folder() {
-        let base = PathBuf::from("dl");
-        assert_eq!(inside(base.clone(), None), base);
-        assert_eq!(inside(base.clone(), Some("罚抄存档/校园怪兽")), base.join("罚抄存档").join("校园怪兽"));
-        assert_eq!(inside(base.clone(), Some("/a//b/")), base.join("a").join("b"));
-        // Nothing climbs out or names a drive or a device.
-        assert_eq!(inside(base.clone(), Some("../../x")), base.join("x"));
-        assert_eq!(inside(base.clone(), Some("C:/AUX/a<b")), base.join("C").join("_AUX").join("ab"));
-    }
-}

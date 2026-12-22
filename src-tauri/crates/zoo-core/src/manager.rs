@@ -12,6 +12,7 @@
 //! final report only fills in what the command could not know (completion, failure).
 
 use crate::connection::ConnectionSource;
+use crate::category::Classifier;
 use crate::error::CoreError;
 use crate::naming;
 use crate::part_file::PartFile;
@@ -52,6 +53,8 @@ enum Cmd {
     Remove(TaskId, Reply<()>),
     MoveBefore(TaskId, Option<TaskId>, Reply<Task>),
     SetTags(TaskId, Vec<String>, Reply<Task>),
+    Relocation(TaskId, Reply<Option<PathBuf>>),
+    Relocate(TaskId, Reply<Task>),
     SetNote(TaskId, String, Reply<Task>),
     SetSpeedLimit(TaskId, Option<u64>, bool, Reply<Task>),
     SetAway(bool),
@@ -154,6 +157,14 @@ impl DownloadManager {
     }
 
     /// The user's note on the task, in any state; empty removes it.
+    /// The folder a task's category puts it in, when that is not where it is.
+    pub async fn relocation(&self, id: TaskId) -> Result<Option<PathBuf>, CoreError> {
+        self.ask(|r| Cmd::Relocation(id, r)).await?
+    }
+    /// Move a task that is not running, with its file or partial data, to its category's folder.
+    pub async fn relocate(&self, id: TaskId) -> Result<Task, CoreError> {
+        self.ask(|r| Cmd::Relocate(id, r)).await?
+    }
     pub async fn set_note(&self, id: TaskId, note: String) -> Result<Task, CoreError> {
         self.ask(|r| Cmd::SetNote(id, note, r)).await?
     }
@@ -241,8 +252,9 @@ enum Stop {
 /// What a running job tells the actor.
 enum JobMsg {
     Phase(TaskId, Phase),
-    /// Resolution suggested a file name and the task had none of its own.
-    Renamed(TaskId, String),
+    /// Resolution suggested a file name and the task had none of its own; with the folder its
+    /// category puts that name in.
+    Renamed(TaskId, String, PathBuf),
     /// What the user answered the site module, after each resolution.
     Answers(TaskId, Answers),
     Done(TaskId, Result<PathBuf, CoreError>),
@@ -364,6 +376,13 @@ impl Actor {
             Cmd::SetTags(id, tags, reply) => {
                 let _ = reply.send(self.set_tags(id, tags));
             }
+            Cmd::Relocation(id, reply) => {
+                let _ = reply.send(self.task(id).map(|t| self.wanted_dir(t).filter(|dir| *dir != t.dir)));
+                return; // read-only
+            }
+            Cmd::Relocate(id, reply) => {
+                let _ = reply.send(self.relocate(id));
+            }
             Cmd::PauseAll(reply) => {
                 let ids = self.ids_where(|t| matches!(t.state, TaskState::Running | TaskState::Queued | TaskState::Scheduled));
                 let _ = reply.send(ids.into_iter().filter_map(|id| self.pause(id).ok()).collect());
@@ -411,16 +430,22 @@ impl Actor {
         };
         self.rev += 1;
         let name = naming::filename_for(req.filename.as_deref(), &req.url);
+        let custom_tags = req.tags.is_some();
+        let tags = req.tags.unwrap_or_else(|| self.cfg.categories.tags(&req.url, &name));
+        let dir = naming::place(&req.dir, self.cfg.categories.folder(&tags), &req.subfolder);
+        std::fs::create_dir_all(&dir).map_err(|e| CoreError::Io(format!("cannot use download folder {}: {e}", dir.display())))?;
         let task = Task {
             id: TaskId::new(),
-            custom_tags: req.tags.is_some(),
-            tags: req.tags.unwrap_or_else(|| self.cfg.categories.tags(&req.url, &name)),
+            custom_tags,
+            tags,
             module: None,
             answers: Answers::from_saved(req.answers),
             name,
             custom_name: req.filename.is_some(),
             url: req.url,
-            dir: req.dir,
+            dir,
+            base_dir: req.dir,
+            subfolder: req.subfolder,
             headers: req.headers,
             final_path: None,
             state,
@@ -459,9 +484,47 @@ impl Actor {
     fn set_tags(&mut self, id: TaskId, mut tags: Vec<String>) -> Result<Task, CoreError> {
         self.check_tags(&tags)?;
         tags.dedup();
-        self.set(id, |t| {
+        let task = self.set(id, |t| {
             t.tags = tags;
             t.custom_tags = true;
+        })?;
+        // Not finished: it follows its category now. A finished file moves only when asked.
+        if !matches!(task.state, TaskState::Running | TaskState::Completed | TaskState::Cancelled) {
+            return self.relocate(id);
+        }
+        Ok(task)
+    }
+
+    /// Where the task's category puts it; `None` for tasks that never move (see `Task::base_dir`).
+    fn wanted_dir(&self, task: &Task) -> Option<PathBuf> {
+        (!task.base_dir.as_os_str().is_empty())
+            .then(|| naming::place(&task.base_dir, self.cfg.categories.folder(&task.tags), &task.subfolder))
+    }
+
+    fn relocate(&mut self, id: TaskId) -> Result<Task, CoreError> {
+        let task = self.task(id)?;
+        if task.state == TaskState::Running || self.jobs.contains_key(&id) {
+            return Err(invalid_transition(task.state, "move"));
+        }
+        let Some(dir) = self.wanted_dir(task).filter(|dir| *dir != task.dir) else { return self.snapshot(id) };
+        let io = |e: std::io::Error| CoreError::Io(format!("cannot move to {}: {e}", dir.display()));
+        std::fs::create_dir_all(&dir).map_err(io)?;
+        let final_path = match &task.final_path {
+            Some(file) if task.state == TaskState::Completed && file.is_file() => {
+                let name = file.file_name().map_or_else(|| task.name.clone(), |n| n.to_string_lossy().into_owned());
+                let to = naming::available_path(&dir, &name);
+                move_file(file, &to).map_err(io)?;
+                Some(to)
+            }
+            other => other.clone(),
+        };
+        let part = part_path_of(task);
+        if part.is_file() {
+            move_file(&part, &naming::part_path(&dir, &task.name, &id.to_string())).map_err(io)?;
+        }
+        self.set(id, |t| {
+            t.dir = dir;
+            t.final_path = final_path;
         })
     }
 
@@ -746,6 +809,13 @@ impl Actor {
         let task = self.tasks.iter().find(|t| t.id == id).expect("queued task exists");
         // Nothing fetched yet and no name from the user: resolution may name the file.
         let may_rename = !task.custom_name && task.downloaded == 0;
+        let placer = (!task.base_dir.as_os_str().is_empty()).then(|| Placer {
+            categories: self.cfg.categories.clone(),
+            url: task.url.clone(),
+            base: task.base_dir.clone(),
+            subfolder: task.subfolder.clone(),
+            tags: task.custom_tags.then(|| task.tags.clone()),
+        });
         let spec = TransferSpec {
             origin: task.url.clone(),
             url: task.url.clone(),
@@ -781,7 +851,7 @@ impl Actor {
         let (msgs, resolver) = (self.job_tx.clone(), self.resolver.clone());
         let memory: Memory = Arc::new(std::sync::Mutex::new(task.answers.clone()));
         tokio::spawn(async move {
-            let result = run_job(id, spec, &ctx, resolver.as_ref(), &memory, may_rename, &msgs).await;
+            let result = run_job(id, spec, &ctx, resolver.as_ref(), &memory, may_rename.then_some(placer), &msgs).await;
             let _ = msgs.send(JobMsg::Done(id, result));
         });
         let _ = self.set(id, |t| {
@@ -821,15 +891,15 @@ impl Actor {
                     let _ = self.set(id, |t| t.answers = answers);
                 }
             }
-            JobMsg::Renamed(id, name) => {
-                let dir = self.tasks.iter().find(|t| t.id == id).map(|t| t.dir.clone());
-                if let (Some(job), Some(dir)) = (self.jobs.get_mut(&id), dir) {
+            JobMsg::Renamed(id, name, dir) => {
+                if let Some(job) = self.jobs.get_mut(&id) {
                     job.part_path = naming::part_path(&dir, &name, &id.to_string());
                 }
                 let categories = &self.cfg.categories;
                 let tags = self.tasks.iter().find(|t| t.id == id && !t.custom_tags).map(|t| categories.tags(&t.url, &name));
                 let _ = self.set(id, |t| {
                     t.name = name;
+                    t.dir = dir;
                     if let Some(tags) = tags {
                         t.tags = tags;
                     }
@@ -1054,9 +1124,10 @@ async fn run_job(
     ctx: &Ctx,
     resolver: &dyn Resolver,
     memory: &Memory,
-    may_rename: bool,
+    may_rename: Option<Option<Placer>>,
     msgs: &mpsc::UnboundedSender<JobMsg>,
 ) -> Result<PathBuf, CoreError> {
+    let (may_rename, placer) = (may_rename.is_some(), may_rename.flatten());
     // `first`: only the first resolution may name the file.
     let (mut first, mut resolved_again, mut over_quota) = (true, false, 0);
     let (connections, own_headers) = (spec.connections, std::mem::take(&mut spec.headers));
@@ -1077,7 +1148,7 @@ async fn run_job(
         // The module's name, else the server's (Content-Disposition), else the URL's.
         let may_name = may_rename && std::mem::take(&mut first);
         if let Some(suggested) = source.filename.as_deref().filter(|_| may_name) {
-            rename(&mut spec, id, suggested, msgs);
+            rename(&mut spec, id, suggested, placer.as_ref(), msgs);
         }
         let server_may_name = may_name && source.filename.is_none();
         spec.url = source.url;
@@ -1089,7 +1160,7 @@ async fn run_job(
         let result = match transfer::probe_source(&spec, ctx).await {
             Ok(probed) => {
                 if let Some(suggested) = probed.filename.as_deref().filter(|_| server_may_name) {
-                    rename(&mut spec, id, suggested, msgs);
+                    rename(&mut spec, id, suggested, placer.as_ref(), msgs);
                 }
                 transfer::fetch(&spec, ctx, probed).await
             }
@@ -1107,14 +1178,44 @@ async fn run_job(
     }
 }
 
-/// Give a task that has no data yet a better name; the actor updates the task to match.
-fn rename(spec: &mut TransferSpec, id: TaskId, suggested: &str, msgs: &mpsc::UnboundedSender<JobMsg>) {
-    let name = naming::filename_for(Some(suggested), &spec.origin);
-    if name != spec.name {
-        spec.part_path = naming::part_path(&spec.dir, &name, &id.to_string());
-        spec.name = name.clone();
-        let _ = msgs.send(JobMsg::Renamed(id, name));
+/// What a running task needs to know to put a renamed file where its category says.
+struct Placer {
+    categories: Classifier,
+    url: String,
+    base: PathBuf,
+    subfolder: String,
+    /// The user's categories; `None` lets the rules decide from the name.
+    tags: Option<Vec<String>>,
+}
+
+impl Placer {
+    fn dir(&self, name: &str) -> PathBuf {
+        let tags = self.tags.clone().unwrap_or_else(|| self.categories.tags(&self.url, name));
+        naming::place(&self.base, self.categories.folder(&tags), &self.subfolder)
     }
+}
+
+/// Give a task that has no data yet a better name, in the folder its category then puts it in;
+/// the actor updates the task to match.
+fn rename(spec: &mut TransferSpec, id: TaskId, suggested: &str, placer: Option<&Placer>, msgs: &mpsc::UnboundedSender<JobMsg>) {
+    let name = naming::filename_for(Some(suggested), &spec.origin);
+    let dir = placer.map(|p| p.dir(&name)).filter(|dir| *dir == spec.dir || std::fs::create_dir_all(dir).is_ok());
+    let dir = dir.unwrap_or_else(|| spec.dir.clone());
+    if name != spec.name || dir != spec.dir {
+        spec.part_path = naming::part_path(&dir, &name, &id.to_string());
+        spec.name = name.clone();
+        spec.dir = dir.clone();
+        let _ = msgs.send(JobMsg::Renamed(id, name, dir));
+    }
+}
+
+/// Rename, or copy and delete across drives.
+fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(from, to)?;
+    std::fs::remove_file(from)
 }
 
 /// A note as kept: without surrounding blank space.

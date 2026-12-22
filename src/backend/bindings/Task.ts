@@ -12,7 +12,20 @@ name: string,
 /**
  * The user chose `name`; a site module's suggested name does not replace it.
  */
-customName: boolean, dir: string, 
+customName: boolean, 
+/**
+ * Where the file is saved: `base_dir` moved by the task's category (`naming::place`).
+ */
+dir: string, 
+/**
+ * The folder the task was added with. Empty for tasks saved before categories had folders:
+ * their `dir` never moves.
+ */
+baseDir: string, 
+/**
+ * Folders of a share inside the save folder (`a/b`); empty for none.
+ */
+subfolder: string, 
 /**
  * Sent with every request of the download (User-Agent, Referer, Cookie, ...). Headers a
  * site module returns take precedence.

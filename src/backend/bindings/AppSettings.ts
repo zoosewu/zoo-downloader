@@ -26,6 +26,10 @@ awayMinutes: number, enableProxy: boolean,
  */
 proxyFallbackDirect: boolean, proxyVerificationIntervalHours: number, enableClipboardMonitoring: boolean, 
 /**
+ * Deleted download files go to the recycle bin (else they are deleted for good).
+ */
+deleteToTrash: boolean, 
+/**
  * Downloads the browser extension sends start at once, unless their module says otherwise
  * (each module has its own switch). Off: they wait in the add window.
  */

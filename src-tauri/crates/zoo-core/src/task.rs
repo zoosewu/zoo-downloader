@@ -76,7 +76,15 @@ pub struct Task {
     /// The user chose `name`; a site module's suggested name does not replace it.
     #[serde(default)]
     pub custom_name: bool,
+    /// Where the file is saved: `base_dir` moved by the task's category (`naming::place`).
     pub dir: PathBuf,
+    /// The folder the task was added with. Empty for tasks saved before categories had folders:
+    /// their `dir` never moves.
+    #[serde(default)]
+    pub base_dir: PathBuf,
+    /// Folders of a share inside the save folder (`a/b`); empty for none.
+    #[serde(default)]
+    pub subfolder: String,
     /// Sent with every request of the download (User-Agent, Referer, Cookie, ...). Headers a
     /// site module returns take precedence.
     #[serde(default)]
@@ -208,7 +216,11 @@ pub enum StartMode {
 pub struct AddRequest {
     pub url: String,
     pub filename: Option<String>,
+    /// The folder chosen for this download; its category may move it (`Task::dir`).
     pub dir: PathBuf,
+    /// See `Task::subfolder`.
+    #[serde(default)]
+    pub subfolder: String,
     pub start: StartMode,
     /// See `Task::headers`.
     #[serde(default)]

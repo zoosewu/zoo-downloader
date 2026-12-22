@@ -128,6 +128,28 @@ fn is_windows_reserved(name: &str) -> bool {
             && stem.as_bytes()[3] != b'0')
 }
 
+/// Where a download goes: `base` (the folder it was added with), moved by its category's
+/// `folder` (a full path replaces `base`, a relative one goes inside it), then the folders of
+/// a share (`a/b`). Every part from a site or a category is made a safe name, so only a full
+/// category path the user typed leads outside `base`.
+pub fn place(base: &Path, category: Option<&str>, subfolder: &str) -> PathBuf {
+    let category = category.map(str::trim).filter(|c| !c.is_empty());
+    let root = match category {
+        Some(c) if Path::new(c).is_absolute() => PathBuf::from(c),
+        Some(c) => inside(base.to_path_buf(), c),
+        None => base.to_path_buf(),
+    };
+    inside(root, subfolder)
+}
+
+/// `dir` plus the relative `folder` (`a/b`), each part made a safe name.
+fn inside(dir: PathBuf, folder: &str) -> PathBuf {
+    folder
+        .split(['/', '\\'])
+        .filter(|part| !matches!(part.trim(), "" | "." | ".."))
+        .fold(dir, |dir, part| dir.join(sanitize(part)))
+}
+
 /// In-progress file for a task. The task id keeps two downloads of the same name apart.
 pub fn part_path(dir: &Path, name: &str, task_id: &str) -> PathBuf {
     let short: String = task_id.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect();
@@ -211,6 +233,22 @@ mod tests {
         assert_eq!(filename_for(None, "https://x.com/%E5%BD%B1%E7%89%87.mp4"), "影片.mp4");
         // Decoding must not reopen traversal: "%2e%2e%5c" is "..\".
         assert_eq!(filename_for(None, "https://x.com/%2e%2e%5cevil.bat"), "evil.bat");
+    }
+
+    #[test]
+    fn share_and_category_folders() {
+        let base = PathBuf::from("dl");
+        assert_eq!(place(&base, None, ""), base);
+        assert_eq!(place(&base, None, "罚抄存档/校园怪兽"), base.join("罚抄存档").join("校园怪兽"));
+        assert_eq!(place(&base, None, "/a//b/"), base.join("a").join("b"));
+        // Nothing a site says climbs out or names a drive or a device.
+        assert_eq!(place(&base, None, "../../x"), base.join("x"));
+        assert_eq!(place(&base, None, "C:/AUX/a<b"), base.join("C").join("_AUX").join("ab"));
+        // A category: inside the folder, or a full path of its own; the share's folders follow.
+        assert_eq!(place(&base, Some("Videos/Anime"), "s"), base.join("Videos").join("Anime").join("s"));
+        assert_eq!(place(&base, Some(" "), ""), base);
+        let full = std::env::temp_dir().join("zoo-videos");
+        assert_eq!(place(&base, Some(full.to_str().unwrap()), "s"), full.join("s"));
     }
 
     #[test]

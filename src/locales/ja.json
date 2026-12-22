@@ -39,7 +39,9 @@
       "deleteFile": "ファイルを削除",
       "copyUrl": "URLをコピー",
       "title": "操作",
-      "remove": "削除"
+      "remove": "削除",
+      "removeMissing": "ファイルがなくなった項目を削除",
+      "clear": "クリア"
     },
     "errors": {
       "emptyUrl": "ダウンロードURLを入力してください",
@@ -125,12 +127,25 @@
       "deleteTitle": "ファイルを削除",
       "deleteConfirm": "ダウンロード済みの {{count}} 個のファイルをごみ箱に移し、ダウンロードを削除しますか？",
       "deleteAction": "削除",
-      "speedLimit": "速度制限…"
+      "speedLimit": "速度制限…",
+      "deleteConfirmPermanent": "ダウンロードした {{count}} 個のファイルを完全に削除し、これらのダウンロードを削除しますか？"
     },
     "limit": "上限 {{speed}}",
     "speedLimitEach": "それぞれの速度制限",
     "speedLimitOne": "このダウンロードの速度制限",
-    "unlimitedWhenAway": "離席中は解除"
+    "unlimitedWhenAway": "離席中は解除",
+    "relocate": {
+      "title": "ファイルの移動",
+      "one": "「{{name}}」を {{dir}} に移動しますか？",
+      "many": "完了した {{count}} 個のファイルをカテゴリのフォルダーに移動しますか？",
+      "move": "移動",
+      "keep": "そのまま"
+    },
+    "noTrash": {
+      "title": "ごみ箱がありません",
+      "message": "{{count}} 個のファイルがあるドライブにはごみ箱がありません。完全に削除しますか？",
+      "action": "完全に削除"
+    }
   },
   "settings": {
     "general": "一般",
@@ -225,7 +240,12 @@
       "minutes": "離席とみなす操作なしの時間",
       "unsupported": "このシステムでは離席を判定できません。"
     },
-    "minutes": "分"
+    "minutes": "分",
+    "deleteFiles": {
+      "label": "ファイルの削除",
+      "trash": "ごみ箱に移動",
+      "permanent": "完全に削除"
+    }
   },
   "modules": {
     "needsNewerApp": "{{version}} には新しい Zoo Downloader が必要",
@@ -365,7 +385,11 @@
       "regex": "\\[\\d{3,4}p\\]"
     },
     "help": "ルールはダウンロード追加時に適用されます（サイトモジュールのリンクはファイル名の取得後に再判定）。既存のダウンロードは変わりません。右クリックで手動で変更できます。ルールのないカテゴリは手動のみです。",
-    "none": "カテゴリがありません"
+    "none": "カテゴリがありません",
+    "folder": "保存先",
+    "folderPlaceholder": "変更なし。相対パスはダウンロードフォルダーの中に",
+    "moveUp": "上へ",
+    "moveDown": "下へ"
   },
   "addWindow": {
     "pastePlaceholder": "リンクを貼り付けまたは入力。複数貼り付けると全部追加、ウィンドウへのドラッグも可",

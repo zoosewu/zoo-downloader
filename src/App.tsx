@@ -24,6 +24,8 @@ import { useModulesSync } from './hooks/useSiteModules';
 import { useWhenDoneSync } from './hooks/useWhenDone';
 import { useAwaySync } from './hooks/useAway';
 import { WhenDoneCountdown } from './components/WhenDone';
+import RelocatePrompt from './components/RelocatePrompt';
+import PermanentDeletePrompt from './components/PermanentDeletePrompt';
 import CaptchaDialog from './components/CaptchaDialog';
 import ErrorBoundary from './components/ErrorBoundary';
 import AddDownloadsDialog from './components/AddDownloads';
@@ -137,6 +139,8 @@ function App() {
           <SourceChangedPrompt />
           <DeepLinkDialog />
           <WhenDoneCountdown />
+          <RelocatePrompt />
+          <PermanentDeletePrompt />
         </ErrorBoundary>
       </Box>
     </ThemeProvider>

@@ -23,6 +23,7 @@ import { actionsFor, canRestart, type Action } from '../utils/taskActions';
 import DeleteFilesDialog from './DeleteFilesDialog';
 import { SpeedLimitPopover } from './SpeedLimit';
 import { useAway } from '../hooks/useAway';
+import { relocationsAtom } from './RelocatePrompt';
 
 export interface MenuAnchor {
   x: number;
@@ -38,6 +39,7 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
   const { t } = useTranslation();
   const byId = useAtomValue(tasksByIdAtom);
   const upsert = useSetAtom(upsertTaskAtom);
+  const setRelocations = useSetAtom(relocationsAtom);
   const actions = useDownloadActions();
   const { categories } = useCategories();
   const [categoriesAt, setCategoriesAt] = useState<HTMLElement | null>(null);
@@ -65,12 +67,22 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
     // On for all unless every one already has it.
     const on = !tasks.every((task) => task.tags.includes(id));
     Promise.all(
-      tasks.map((task) =>
-        backend.downloads
-          .setTags(task.id, on ? [...new Set([...task.tags, id])] : task.tags.filter((tag) => tag !== id))
-          .then(upsert),
-      ),
-    ).catch(fail);
+      tasks.map(async (task) => {
+        const changed = await backend.downloads.setTags(task.id, on ? [...new Set([...task.tags, id])] : task.tags.filter((tag) => tag !== id));
+        upsert(changed);
+        // Unfinished ones already moved; a finished file moves only if the user says so.
+        const dir = changed.state === 'completed' ? await backend.downloads.relocation(task.id) : null;
+        return dir === null ? [] : [{ id: task.id, dir }];
+      }),
+    )
+      .then((moves) => {
+        const next = moves.flat();
+        if (next.length === 0) return;
+        // The question replaces the menu: it would otherwise stay open behind the dialog.
+        onClose();
+        setRelocations((all) => [...all.filter((m) => !next.some((n) => n.id === m.id)), ...next]);
+      })
+      .catch(fail);
   };
 
   // In KB/s; the selection's common limit, none when they differ.

@@ -11,4 +11,9 @@ id: string, name: string,
  * Whether every rule must match, or one is enough. A category without rules is assigned
  * by hand only.
  */
-match: Matching, rules: Array<Rule>, };
+match: Matching, rules: Array<Rule>, 
+/**
+ * Where its downloads are saved: empty keeps the folder they were added with, a relative
+ * path is inside that folder, a full path is used as is (`naming::place`).
+ */
+folder: string, };

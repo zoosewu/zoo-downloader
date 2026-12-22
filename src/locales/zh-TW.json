@@ -39,7 +39,9 @@
       "deleteFile": "刪除檔案",
       "copyUrl": "複製連結",
       "title": "操作",
-      "remove": "移除"
+      "remove": "移除",
+      "removeMissing": "移除檔案已不存在的項目",
+      "clear": "清除"
     },
     "errors": {
       "emptyUrl": "請輸入下載連結",
@@ -125,12 +127,25 @@
       "deleteTitle": "刪除檔案",
       "deleteConfirm": "把 {{count}} 個已下載的檔案移到資源回收筒，並移除這些下載？",
       "deleteAction": "刪除",
-      "speedLimit": "速度限制…"
+      "speedLimit": "速度限制…",
+      "deleteConfirmPermanent": "永久刪除 {{count}} 個已下載的檔案，並移除這些下載？"
     },
     "limit": "上限 {{speed}}",
     "speedLimitEach": "各自的速度限制",
     "speedLimitOne": "此下載的速度限制",
-    "unlimitedWhenAway": "離開電腦時解除"
+    "unlimitedWhenAway": "離開電腦時解除",
+    "relocate": {
+      "title": "移動檔案",
+      "one": "把「{{name}}」移到 {{dir}}？",
+      "many": "把 {{count}} 個已完成的檔案移到它們分類的資料夾？",
+      "move": "移動",
+      "keep": "留在原處"
+    },
+    "noTrash": {
+      "title": "沒有資源回收筒",
+      "message": "{{count}} 個檔案所在的磁碟沒有資源回收筒。要永久刪除嗎？",
+      "action": "永久刪除"
+    }
   },
   "settings": {
     "general": "一般",
@@ -225,7 +240,12 @@
       "minutes": "閒置多久算離開",
       "unsupported": "這個系統無法判斷是否離開電腦。"
     },
-    "minutes": "分鐘"
+    "minutes": "分鐘",
+    "deleteFiles": {
+      "label": "刪除檔案時",
+      "trash": "移到資源回收筒",
+      "permanent": "永久刪除"
+    }
   },
   "proxy": {
     "mode": {
@@ -365,7 +385,11 @@
       "regex": "\\[\\d{3,4}p\\]"
     },
     "help": "規則在新增下載時套用（網站模組的連結會在取得檔名後再判斷一次）。已存在的下載不會變動；在下載上按右鍵可手動調整分類。沒有規則的分類只能手動加入。",
-    "none": "尚未建立分類"
+    "none": "尚未建立分類",
+    "folder": "存放位置",
+    "folderPlaceholder": "不變；相對路徑會放在下載資料夾裡",
+    "moveUp": "上移",
+    "moveDown": "下移"
   },
   "addWindow": {
     "pastePlaceholder": "貼上或輸入連結；一次貼上多個會全部加入清單，也可以把連結拖進視窗",

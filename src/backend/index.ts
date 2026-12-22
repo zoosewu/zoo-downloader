@@ -147,10 +147,19 @@ export const backend = {
     setNote: (id: TaskId, note: string) => call<Task>('downloads_set_note', { id, note }),
     /** The download's own limit in bytes per second, besides the overall one; `null` for none. */
     setSpeedLimit: (id: TaskId, speedLimit: number | null, unlimitedWhenAway = false) => call<Task>('downloads_set_speed_limit', { id, speedLimit, unlimitedWhenAway }),
+    /** The folder the task's category puts it in, when it is somewhere else. */
+    relocation: (id: TaskId) => call<string | null>('downloads_relocation', { id }),
+    /** Move a task that is not running, with its file, to its category's folder. */
+    relocate: (id: TaskId) => call<Task>('downloads_relocate', { id }),
     /** Change the URL or headers of a task that is not running. */
     update: (id: TaskId, update: TaskUpdate) => call<Task>('downloads_update', { id, update }),
-    /** `deleteFile`: also move a finished download's file to the recycle bin. */
-    remove: (id: TaskId, deleteFile = false) => call<null>('downloads_remove', { id, deleteFile }),
+    /**
+     * `deleteFile`: a finished download's file too, to the recycle bin unless the settings or
+     * `permanent` say otherwise. Fails with code `noTrash` (nothing removed) on a drive without one.
+     */
+    remove: (id: TaskId, deleteFile = false, permanent = false) => call<null>('downloads_remove', { id, deleteFile, permanent }),
+    /** Remove finished downloads whose file is gone; resolves to their ids. */
+    removeMissing: () => call<TaskId[]>('downloads_remove_missing'),
     /** Open a finished download with its default app. */
     openFile: (id: TaskId) => call<null>('downloads_open_file', { id }),
     /** Show a finished download in its folder. */

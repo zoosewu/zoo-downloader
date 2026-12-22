@@ -14,6 +14,7 @@ const defaultSettings: AppSettings = {
   awayMode: 'same',
   awayLimitKbps: null,
   awayMinutes: 1,
+  deleteToTrash: true,
   enableProxy: false,
   proxyFallbackDirect: true,
   proxyVerificationIntervalHours: 24,

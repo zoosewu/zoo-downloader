@@ -39,7 +39,9 @@
       "deleteFile": "Delete File",
       "copyUrl": "Copy URL",
       "title": "Actions",
-      "remove": "Remove"
+      "remove": "Remove",
+      "removeMissing": "Remove downloads whose file is gone",
+      "clear": "Clear"
     },
     "errors": {
       "emptyUrl": "Please enter a download URL",
@@ -125,12 +127,25 @@
       "deleteTitle": "Delete files",
       "deleteConfirm": "Move {{count}} downloaded file(s) to the Recycle Bin and remove the downloads?",
       "deleteAction": "Delete",
-      "speedLimit": "Speed limit…"
+      "speedLimit": "Speed limit…",
+      "deleteConfirmPermanent": "Delete {{count}} downloaded files for good and remove these downloads?"
     },
     "limit": "Limit {{speed}}",
     "speedLimitEach": "Speed limit for each",
     "speedLimitOne": "Speed limit for this download",
-    "unlimitedWhenAway": "Lift while away"
+    "unlimitedWhenAway": "Lift while away",
+    "relocate": {
+      "title": "Move files",
+      "one": "Move \"{{name}}\" to {{dir}}?",
+      "many": "Move {{count}} finished files to their categories’ folders?",
+      "move": "Move",
+      "keep": "Leave them"
+    },
+    "noTrash": {
+      "title": "No Recycle Bin",
+      "message": "The drive of {{count}} files has no Recycle Bin. Delete them for good?",
+      "action": "Delete for good"
+    }
   },
   "settings": {
     "general": "General",
@@ -225,7 +240,12 @@
       "minutes": "Away after idle for",
       "unsupported": "This system cannot tell when you are away."
     },
-    "minutes": "min"
+    "minutes": "min",
+    "deleteFiles": {
+      "label": "Deleting files",
+      "trash": "Move to the Recycle Bin",
+      "permanent": "Delete for good"
+    }
   },
   "proxy": {
     "mode": {
@@ -365,7 +385,11 @@
       "regex": "\\[\\d{3,4}p\\]"
     },
     "help": "Rules apply when a download is added (site-module links again once the file name is known). Existing downloads are not moved; right-click a download to change its categories. A category without rules is filled by hand.",
-    "none": "No categories yet"
+    "none": "No categories yet",
+    "folder": "Save in",
+    "folderPlaceholder": "Unchanged; a relative path goes inside the download folder",
+    "moveUp": "Move up",
+    "moveDown": "Move down"
   },
   "addWindow": {
     "pastePlaceholder": "Paste or type a link; pasting several adds them all, or drag links into the window",

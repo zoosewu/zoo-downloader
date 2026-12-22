@@ -92,7 +92,7 @@ fn start(cfg: Config, store: &Path, resolver: Arc<dyn Resolver>) -> DownloadMana
 }
 
 fn req(dir: &Path, filename: Option<&str>) -> AddRequest {
-    AddRequest { url: SHARE_PAGE.into(), filename: filename.map(String::from), dir: dir.to_path_buf(), start: StartMode::Now, headers: Vec::new(), tags: None, answers: Default::default(), note: String::new(), page_url: None }
+    AddRequest { url: SHARE_PAGE.into(), filename: filename.map(String::from), dir: dir.to_path_buf(), subfolder: String::new(), start: StartMode::Now, headers: Vec::new(), tags: None, answers: Default::default(), note: String::new(), page_url: None }
 }
 
 async fn wait_until(m: &DownloadManager, id: TaskId, pred: impl Fn(&Task) -> bool) -> Task {
@@ -408,13 +408,14 @@ async fn resolved_headers_can_replace_the_user_agent() {
 
 fn categories(ids: &[&str]) -> zoo_core::Classifier {
     use zoo_core::category::{Category, Matching, Rule};
+    let folder = |id: &str| if id == "bin" { "Bin".to_string() } else { String::new() };
     let rules = |id: &str| match id {
         "share" => vec![Rule::Host { values: vec!["share.example".into()] }],
         "bin" => vec![Rule::Extension { values: vec!["bin".into()] }],
         _ => vec![],
     };
     let all: Vec<Category> =
-        ids.iter().map(|id| Category { id: id.to_string(), name: id.to_string(), matching: Matching::Any, rules: rules(id) }).collect();
+        ids.iter().map(|id| Category { id: id.to_string(), name: id.to_string(), matching: Matching::Any, rules: rules(id), folder: folder(id) }).collect();
     zoo_core::Classifier::new(&all).unwrap()
 }
 
@@ -430,6 +431,8 @@ async fn categories_follow_the_rules_until_the_user_sets_them() {
     assert_eq!(auto.tags, ["share"], "the share page has no file name yet");
     let auto = wait_until(&m, auto.id, |t| t.state == TaskState::Completed).await;
     assert_eq!(auto.tags, ["share", "bin"], "named by the module: the rules run again");
+    assert_eq!(auto.dir, dir.path().join("Bin"), "and its category's folder follows the name");
+    assert_eq!(auto.final_path.as_deref(), Some(dir.path().join("Bin").join("movie.bin").as_path()));
 
     let chosen = m.add(AddRequest { tags: Some(vec!["manual".into()]), ..req(dir.path(), None) }).await.unwrap();
     assert_eq!((chosen.tags.as_slice(), chosen.custom_tags), (["manual".to_string()].as_slice(), true), "chosen when added");
@@ -446,6 +449,33 @@ async fn categories_follow_the_rules_until_the_user_sets_them() {
     m.update_config(Config { categories: categories(&["share"]), ..config() });
     wait_until(&m, auto.id, |t| t.tags == ["share"]).await;
     wait_until(&m, manual.id, |t| t.tags.is_empty()).await;
+}
+
+/// A finished download stays where it is when its categories change, until it is moved; an
+/// unfinished one follows at once.
+#[tokio::test]
+async fn downloads_move_to_their_category_folder() {
+    let fx = Fixture::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let url = fx.url("/file/1000");
+    let resolver = Scripted::new(move |_| Ok(Source { filename: Some("movie.mp4".into()), ..expiring(url.clone()) }));
+    let m = start(Config { categories: categories(&["bin", "manual"]), ..config() }, dir.path(), resolver);
+    let bin = dir.path().join("Bin");
+
+    let done = m.add(req(dir.path(), None)).await.unwrap();
+    let done = wait_until(&m, done.id, |t| t.state == TaskState::Completed).await;
+    assert_eq!(done.dir, dir.path());
+    let set = m.set_tags(done.id, vec!["bin".into()]).await.unwrap();
+    assert_eq!(set.dir, dir.path(), "a finished file is not moved by itself");
+    assert_eq!(m.relocation(done.id).await.unwrap(), Some(bin.clone()));
+    let moved = m.relocate(done.id).await.unwrap();
+    assert_eq!(moved.final_path.as_deref(), Some(bin.join("movie.mp4").as_path()));
+    assert!(bin.join("movie.mp4").is_file() && !dir.path().join("movie.mp4").exists());
+    assert_eq!(m.relocation(done.id).await.unwrap(), None);
+
+    let later = m.add(AddRequest { start: StartMode::Later, ..req(dir.path(), None) }).await.unwrap();
+    assert_eq!(m.set_tags(later.id, vec!["bin".into()]).await.unwrap().dir, bin, "unfinished: moved at once");
+    assert_eq!(m.set_tags(later.id, vec!["manual".into()]).await.unwrap().dir, dir.path(), "and back");
 }
 
 fn on_site(script: impl Fn(usize) -> Result<Source, CoreError> + Send + Sync + 'static) -> Arc<Scripted> {

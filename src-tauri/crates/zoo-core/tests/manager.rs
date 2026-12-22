@@ -32,7 +32,7 @@ fn start(cfg: Config, store: &Path) -> DownloadManager {
 }
 
 fn req(url: String, dir: &Path, start: StartMode) -> AddRequest {
-    AddRequest { url, filename: None, dir: dir.to_path_buf(), start, headers: Vec::new(), tags: None, answers: Default::default(), note: String::new(), page_url: None }
+    AddRequest { url, filename: None, dir: dir.to_path_buf(), subfolder: String::new(), start, headers: Vec::new(), tags: None, answers: Default::default(), note: String::new(), page_url: None }
 }
 
 async fn get(m: &DownloadManager, id: TaskId) -> Task {
@@ -513,7 +513,7 @@ async fn finished_is_sent_once_and_not_for_edits_of_finished_tasks() {
     let (dir, store) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     use zoo_core::category::{Category, Matching};
     let both: Vec<Category> =
-        ["a", "b"].iter().map(|id| Category { id: id.to_string(), name: id.to_string(), matching: Matching::Any, rules: vec![] }).collect();
+        ["a", "b"].iter().map(|id| Category { id: id.to_string(), name: id.to_string(), matching: Matching::Any, rules: vec![], folder: String::new() }).collect();
     let config = || Config { categories: zoo_core::Classifier::new(&both).unwrap(), ..config() };
     let finished = |events: &mut tokio::sync::broadcast::Receiver<Event>| {
         std::iter::from_fn(|| events.try_recv().ok()).filter(|e| matches!(e, Event::Finished(_))).count()

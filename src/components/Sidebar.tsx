@@ -58,7 +58,7 @@ const loadCollapsed = () => {
   }
 };
 
-const NEW_CATEGORY: Category = { id: '', name: '', match: 'any', rules: [] };
+const NEW_CATEGORY: Category = { id: '', name: '', match: 'any', rules: [], folder: '' };
 
 const Sidebar: React.FC = () => {
   const { t } = useTranslation();
@@ -79,6 +79,16 @@ const Sidebar: React.FC = () => {
       }
       return !c;
     });
+  };
+
+  /** Earlier categories win when a download is in several with a folder. */
+  const move = (category: Category, by: -1 | 1) => {
+    const from = categories.findIndex((c) => c.id === category.id);
+    const to = from + by;
+    if (from < 0 || to < 0 || to >= categories.length) return;
+    const next = [...categories];
+    [next[from], next[to]] = [next[to], next[from]];
+    save(next).catch((e) => console.error('move category:', e.message));
   };
 
   const upsert = (category: Category) => {
@@ -204,6 +214,24 @@ const Sidebar: React.FC = () => {
           }}
         >
           {t('categories.edit')}
+        </MenuItem>
+        <MenuItem
+          disabled={categories[0]?.id === menu?.category.id}
+          onClick={() => {
+            move(menu!.category, -1);
+            setMenu(null);
+          }}
+        >
+          {t('categories.moveUp')}
+        </MenuItem>
+        <MenuItem
+          disabled={categories[categories.length - 1]?.id === menu?.category.id}
+          onClick={() => {
+            move(menu!.category, 1);
+            setMenu(null);
+          }}
+        >
+          {t('categories.moveDown')}
         </MenuItem>
         <MenuItem
           onClick={() => {

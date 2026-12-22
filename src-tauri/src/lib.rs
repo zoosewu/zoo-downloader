@@ -22,6 +22,7 @@ use commands::downloads::{
     categories_match, downloads_add, downloads_cancel, downloads_clear_finished,
     downloads_list, downloads_move, downloads_pause, downloads_pause_all, downloads_remove, downloads_open_file, downloads_show_in_folder, downloads_resume,
     downloads_restart, downloads_resume_all, downloads_retry, downloads_segments, downloads_set_note, downloads_set_speed_limit, downloads_set_tags, downloads_update,
+    downloads_relocate, downloads_relocation, downloads_remove_missing,
 };
 use commands::site_modules::{
     captcha_answer, captcha_open_window, captcha_pending, modules_add_source, modules_cancel_install, modules_install,
@@ -84,6 +85,9 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             downloads_open_file,
             downloads_show_in_folder,
             downloads_move,
+            downloads_relocation,
+            downloads_remove_missing,
+            downloads_relocate,
             downloads_pause_all,
             downloads_resume_all,
             downloads_clear_finished,

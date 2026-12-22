@@ -521,7 +521,7 @@ chmod +x .git/hooks/pre-commit
 
 **viewStore.ts**：側邊欄的檢視。`viewAtom`（狀態或 `cat:<分類 id>`，記在 localStorage）、`visibleTaskIdsAtom`（表格顯示的 id，佇列順序反過來：新的在最上面，下載仍由最舊的開始；拖曳時換回佇列順序計算）、`viewCountsAtom`（各檢視的數量，不含速度，工具列也讀它）。等待自動重試的失敗任務算「等待中」。拖曳排序只在「全部」「等待中」開放。
 
-**分類**：定義在 `AppSettings.categories`，規則在 zoo-core `category.rs`（`match: all|any`；副檔名、網域含子網域、包含文字、regex）。新增任務時套用並存成 `Task.tags`；模組命名檔案後若 `customTags` 為 false 再算一次；手動設定（右鍵選單、`downloads_set_tags`）後規則不再改它；刪除分類時各任務的該標籤自動移除。
+**分類**：定義在 `AppSettings.categories`，規則在 zoo-core `category.rs`（`match: all|any`；副檔名、網域含子網域、包含文字、regex）。新增任務時套用並存成 `Task.tags`；模組命名檔案後若 `customTags` 為 false 再算一次；手動設定（右鍵選單、`downloads_set_tags`）後規則不再改它；刪除分類時各任務的該標籤自動移除。分類可設存放位置（`Category.folder`：空白不變、相對路徑放在這一批的資料夾 `Task.baseDir` 底下、絕對路徑直接放；多個符合時取清單最前面的，`naming::place`）；改分類時沒在下載的未完成任務跟著搬，已完成的由 `RelocatePrompt` 問。刪除檔案（2026-12-22）：設定 `deleteToTrash`，回收筒失敗回 `noTrash` 由 `PermanentDeletePrompt` 問；刪檔後往上移除空資料夾，停在 `baseDir` 或分類資料夾。
 
 **useSelectedDownload.ts**：`useSelectedDownload()` 只有 id 與選取操作；`useSelectedTask()` 回傳任務物件（只給詳細面板），任務被刪除時清除選取。
 

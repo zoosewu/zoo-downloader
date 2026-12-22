@@ -34,6 +34,7 @@ import {
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { open } from '@tauri-apps/plugin-dialog';
+import { categoryFolder } from '../utils/categories';
 import { backend, type AddItem, type InstalledInfo, type StartMode } from '../backend';
 import { useCategories } from '../hooks/useCategories';
 import { useDownloadPath } from '../hooks/useDownloadPath';
@@ -472,7 +473,9 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
                             {categories.length === 0 ? t('categories.none') : t('addWindow.noCategory')}
                           </Typography>
                         ) : (
-                          categories.filter((c) => tags.includes(c.id)).map((c) => c.name).join(', ')
+                          [categories.filter((c) => tags.includes(c.id)).map((c) => c.name).join(', '), categoryFolder(categories, tags)]
+                            .filter(Boolean)
+                            .join(' → ')
                         )
                       }
                     >

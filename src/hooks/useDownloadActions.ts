@@ -2,7 +2,8 @@
 // so the UI reflects the change without waiting for the event.
 import { useMemo } from 'react';
 import { useSetAtom } from 'jotai';
-import { backend, type Task, type TaskId } from '../backend';
+import { backend, BackendError, type Task, type TaskId } from '../backend';
+import { noTrashAtom } from '../components/PermanentDeletePrompt';
 import { applyEventAtom, mergeSnapshotAtom, moveLocallyAtom, upsertTaskAtom } from '../stores/downloadStore';
 
 export function useDownloadActions() {
@@ -10,11 +11,25 @@ export function useDownloadActions() {
   const apply = useSetAtom(applyEventAtom);
   const moveLocally = useSetAtom(moveLocallyAtom);
   const mergeSnapshot = useSetAtom(mergeSnapshotAtom);
+  const setNoTrash = useSetAtom(noTrashAtom);
 
   return useMemo(() => {
     const one = async (request: Promise<Task>) => upsert(await request);
     const many = async (request: Promise<Task[]>) => (await request).forEach(upsert);
     const removed = (id: TaskId) => apply({ type: 'removed', data: id });
+    /**
+     * `deleteFile`: a finished download's file goes too (to the recycle bin unless the settings
+     * or `permanent` say otherwise). Without a recycle bin, the user is asked first.
+     */
+    const remove = async (id: TaskId, deleteFile = false, permanent = false) => {
+      try {
+        await backend.downloads.remove(id, deleteFile, permanent);
+        removed(id);
+      } catch (e) {
+        if (!(e instanceof BackendError && e.code === 'noTrash')) throw e;
+        setNoTrash((all) => (all.includes(id) ? all : [...all, id]));
+      }
+    };
 
     return {
       pause: (id: TaskId) => one(backend.downloads.pause(id)),
@@ -26,12 +41,10 @@ export function useDownloadActions() {
       openFile: (id: TaskId) => backend.downloads.openFile(id),
       /** Show a finished download in its folder. */
       openFolder: (id: TaskId) => backend.downloads.showInFolder(id),
-      /** `deleteFile`: a finished download's file goes to the recycle bin too. */
-      remove: async (id: TaskId, deleteFile = false) => {
-        await backend.downloads.remove(id, deleteFile);
-        removed(id);
-      },
-      deleteFile: (id: TaskId) => backend.downloads.remove(id, true).then(() => removed(id)),
+      remove,
+      deleteFile: (id: TaskId) => remove(id, true),
+      /** Finished downloads whose file is gone. */
+      removeMissing: async () => (await backend.downloads.removeMissing()).forEach(removed),
       /** Shown at once (a dropped row stays where it was dropped); undone from the backend's list if refused. */
       move: async (id: TaskId, before: TaskId | null) => {
         moveLocally(id, before);
@@ -46,5 +59,5 @@ export function useDownloadActions() {
       resumeAll: () => many(backend.downloads.resumeAll()),
       clearFinished: async () => (await backend.downloads.clearFinished()).forEach(removed),
     };
-  }, [upsert, apply, moveLocally, mergeSnapshot]);
+  }, [upsert, apply, moveLocally, mergeSnapshot, setNoTrash]);
 }
