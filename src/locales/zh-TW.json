@@ -210,7 +210,8 @@
       "system": "系統",
       "download": "下載",
       "links": "新連結",
-      "file": "設定檔"
+      "file": "設定檔",
+      "sites": "網站"
     },
     "startup": {
       "label": "開機時",
@@ -246,6 +247,32 @@
       "label": "刪除檔案時",
       "trash": "移到資源回收筒",
       "permanent": "永久刪除"
+    },
+    "sites": {
+      "add": "新增網站",
+      "edit": "編輯網站",
+      "site": "網站",
+      "headers": "標頭（每行一個「名稱: 值」）",
+      "connections": "連線數",
+      "maxRequest": "單次請求上限（MB）",
+      "speedLimit": "速度上限（KB/s）",
+      "proxy": "代理",
+      "keep": "沿用全域設定",
+      "proxyDirect": "不用代理",
+      "proxyPool": "代理池",
+      "proxyOnly": "只用 {{proxy}}",
+      "proxyOne": "指定代理",
+      "proxyGone": "已從清單移除的代理",
+      "badNumber": "數字要是大於 0 的整數，或留白",
+      "badHeaders": "每行要寫成「名稱: 值」",
+      "headerCount": "{{count}} 個標頭",
+      "connectionCount": "{{count}} 條連線",
+      "requestSize": "每次 {{size}} MB",
+      "nothing": "沿用全域設定",
+      "empty": "還沒有網站設定。符合的下載會用這裡的 User-Agent、標頭、連線數、代理與速度上限；第一個符合的生效。",
+      "more": "{{site}} 的選項",
+      "editAction": "編輯",
+      "deleteAction": "刪除"
     }
   },
   "proxy": {

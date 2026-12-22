@@ -29,6 +29,7 @@ fn config() -> Config {
         transfer_retry: RetryPolicy { max_attempts: 2, base_delay: Duration::from_millis(10), max_delay: Duration::from_millis(20) },
         user_agent: None,
         categories: Default::default(),
+        sites: Default::default(),
     }
 }
 
@@ -404,6 +405,28 @@ async fn resolved_headers_can_replace_the_user_agent() {
     let agents: Vec<_> = requests.iter().map(|r| r.headers.get("user-agent").cloned()).collect();
     assert!(agents.iter().all(|ua| ua.as_deref() == Some("netdisk;7.42.0.5;PC")), "{agents:?}");
     assert!(requests.iter().all(|r| r.headers.get("referer").map(String::as_str) == Some("https://share.example/")));
+}
+
+#[tokio::test]
+async fn the_users_credentials_go_only_to_their_own_site() {
+    let fx = Fixture::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let url = fx.url("/file/1000");
+    // The module's link is on another host than the share page the user's cookie is for.
+    let module = vec![("Authorization".to_string(), "Bearer module".to_string())];
+    let m = start(config(), dir.path(), Scripted::new(move |_| Ok(Source { headers: module.clone(), ..expiring(url.clone()) })));
+    let own = vec![
+        ("Cookie".to_string(), "sid=share".to_string()),
+        ("Authorization".to_string(), "Basic user".to_string()),
+        ("Referer".to_string(), "https://share.example/".to_string()),
+    ];
+    let id = m.add(AddRequest { headers: own, ..req(dir.path(), None) }).await.unwrap().id;
+    wait_until(&m, id, |t| t.state == TaskState::Completed).await;
+    for r in fx.requests() {
+        assert_eq!(r.headers.get("cookie"), None);
+        assert_eq!(r.headers.get("authorization").map(String::as_str), Some("Bearer module"));
+        assert_eq!(r.headers.get("referer").map(String::as_str), Some("https://share.example/"));
+    }
 }
 
 fn categories(ids: &[&str]) -> zoo_core::Classifier {

@@ -33,6 +33,7 @@ impl Downloads {
         let pool = Arc::new(ProxyPool::open(data_dir.join("proxies.json"))?);
         let direct = Arc::new(Direct::new()?);
         let manager = DownloadManager::start_with(settings.engine_config(), data_dir, direct.clone(), modules)?;
+        manager.set_proxy_pool(pool.clone());
         let downloads = Self { manager, pool, direct };
         downloads.apply(settings);
         Ok(downloads)

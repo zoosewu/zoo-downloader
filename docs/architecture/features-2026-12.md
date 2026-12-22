@@ -59,11 +59,13 @@
 
 ## 網站設定
 
-- 設定 → 下載「網站設定」清單，第一條符合的生效，可拖曳排序。
-- 網站寫法：`example.com`、`*.example.com`（只比對子網域）、可加 `https://` 限定協定；比對任務的網址。
-- 每條可設（空白＝沿用全域）：User-Agent、headers、連線數、每段大小、代理（沿用全域／不用代理／代理池／指定一個代理）、速度上限。
+- 設定 → 下載 →「網站」清單，第一條符合的生效；每列的選單「上移／下移」調整順序。
+- 網站寫法：`example.com`（含子網域）、`*.example.com`（只比對子網域）、可加 `https://` 限定協定；比對任務的網址（模組的來源網址，不是解析後的連結）。
+- 每條可設（空白＝沿用全域）：User-Agent、headers、連線數、單次請求上限（MB，對應模組的 `maxSegmentSize`）、代理（沿用全域／不用代理／代理池／指定一個代理）、速度上限（KB/s）。
+- 任務自己的 headers（瀏覽器、使用者給的）優先，網站設定補沒有的，最後才是全域 User-Agent。速度上限與任務自己的上限同時生效（取較小）；代理在任務開始時決定。
 - 與模組：模組設的 UA、headers 優先，網站設定只補沒設的；連線數、每段大小取較小值；代理與速度上限由網站設定決定。
-- Cookie、Authorization 只送給原本的網站：檢查轉址行為。
+- Cookie、Authorization 只送給原本的網站：reqwest 0.13 跨主機轉址時會移除（`redirect::remove_sensitive_headers`）；模組解析出別的主機的連結時，任務自己的 Cookie、Authorization 不再附上，只用模組給的（`site::same_site`、`merge_headers`）。
+- 實作：zoo-core `site.rs`（`SiteSetting`、`SiteSettings::find`），`Config.sites`；`ProxyPool::only` 只用指定的代理（被移除時請求失敗）；設定 `siteSettings`；前端 `SiteSettings.tsx`、`SiteSettingDialog.tsx`。
 
 ## C. 網路
 

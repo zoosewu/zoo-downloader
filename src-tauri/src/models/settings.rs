@@ -89,6 +89,9 @@ pub struct AppSettings {
     /// The user's categories, in sidebar order; their rules tag new downloads.
     #[serde(default)]
     pub categories: Vec<zoo_core::Category>,
+    /// How downloads from particular sites are made; the first that matches applies.
+    #[serde(default)]
+    pub site_settings: Vec<zoo_core::SiteSetting>,
 }
 
 fn default_true() -> bool {
@@ -158,6 +161,7 @@ impl Default for AppSettings {
             update_latest: None,
             update_skipped: None,
             categories: Vec::new(),
+            site_settings: Vec::new(),
         }
     }
 }
@@ -187,6 +191,11 @@ impl AppSettings {
             transfer_retry: Default::default(),
             user_agent: self.user_agent.clone().filter(|ua| !ua.trim().is_empty()),
             categories: self.classifier(),
+            sites: zoo_core::SiteSettings::new(&self.site_settings).unwrap_or_else(|e| {
+                // Saved ones were checked; a hand-edited file may not be.
+                log::warn!("site settings: {e}");
+                Default::default()
+            }),
         }
     }
 

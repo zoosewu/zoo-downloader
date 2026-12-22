@@ -210,7 +210,8 @@
       "system": "System",
       "download": "Downloads",
       "links": "New links",
-      "file": "Settings file"
+      "file": "Settings file",
+      "sites": "Sites"
     },
     "startup": {
       "label": "When you sign in",
@@ -246,6 +247,32 @@
       "label": "Deleting files",
       "trash": "Move to the Recycle Bin",
       "permanent": "Delete for good"
+    },
+    "sites": {
+      "add": "Add site",
+      "edit": "Edit site",
+      "site": "Site",
+      "headers": "Headers (one \"Name: value\" per line)",
+      "connections": "Connections",
+      "maxRequest": "Request size limit (MB)",
+      "speedLimit": "Speed limit (KB/s)",
+      "proxy": "Proxy",
+      "keep": "Global setting",
+      "proxyDirect": "No proxy",
+      "proxyPool": "Proxy pool",
+      "proxyOnly": "Only {{proxy}}",
+      "proxyOne": "One proxy",
+      "proxyGone": "A proxy no longer in the list",
+      "badNumber": "Numbers must be whole and above 0, or blank",
+      "badHeaders": "Write each line as \"Name: value\"",
+      "headerCount": "{{count}} headers",
+      "connectionCount": "{{count}} connections",
+      "requestSize": "{{size}} MB per request",
+      "nothing": "Global settings",
+      "empty": "No site settings yet. Downloads from a site listed here use its User-Agent, headers, connections, proxy and speed limit; the first match applies.",
+      "more": "Options for {{site}}",
+      "editAction": "Edit",
+      "deleteAction": "Delete"
     }
   },
   "proxy": {

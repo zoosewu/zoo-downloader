@@ -1,6 +1,7 @@
 //! Data that crosses the zoo-core interface: tasks, events, requests, configuration.
 
 use crate::category::Classifier;
+use crate::site::SiteSettings;
 use crate::error::CoreError;
 use crate::resolve::Answers;
 use crate::transfer::RetryPolicy;
@@ -271,6 +272,8 @@ pub struct Config {
     pub user_agent: Option<String>,
     /// Tags new tasks; tags of categories that no longer exist are dropped.
     pub categories: Classifier,
+    /// How downloads from particular sites are made (`site`).
+    pub sites: SiteSettings,
 }
 
 /// The overall speed limit while the user is away (`DownloadManager::set_away`).
@@ -304,6 +307,7 @@ impl Default for Config {
             transfer_retry: RetryPolicy::default(),
             user_agent: None,
             categories: Classifier::default(),
+            sites: SiteSettings::default(),
         }
     }
 }

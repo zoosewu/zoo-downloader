@@ -24,6 +24,7 @@ fn config() -> Config {
         transfer_retry: RetryPolicy { max_attempts: 2, base_delay: Duration::from_millis(10), max_delay: Duration::from_millis(20) },
         user_agent: None,
         categories: Default::default(),
+        sites: Default::default(),
     }
 }
 
@@ -206,4 +207,41 @@ async fn bad_updates_and_headers_are_rejected() {
     assert!(matches!(m.restart(running).await, Err(CoreError::Invalid(_))));
     m.pause(running).await.unwrap();
     assert!(matches!(m.update(running, url_update("ftp://x/y".into())).await, Err(CoreError::Invalid(_))));
+}
+
+#[tokio::test]
+async fn a_site_setting_shapes_the_requests_to_its_site() {
+    let fx = Fixture::start().await;
+    let (dir, store) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let setting = zoo_core::SiteSetting {
+        id: "local".into(),
+        site: "127.0.0.1".into(),
+        user_agent: "Site/1".into(),
+        headers: vec![("X-Site".into(), "1".into()), ("Referer".into(), "https://setting.example/".into())],
+        connections: Some(1),
+        max_request: Some(16 * KB),
+        proxy: zoo_core::SiteProxy::Direct,
+        speed_limit: None,
+    };
+    let sites = zoo_core::SiteSettings::new(&[setting]).unwrap();
+    let m = start(Config { user_agent: Some("Configured/1.0".into()), sites, ..config() }, store.path());
+
+    // The task's own Referer stays; the setting adds what the task leaves out.
+    let own = vec![("Referer".to_string(), "https://own.example/".to_string())];
+    let a = m.add(AddRequest { headers: own, ..req(fx.url("/file/100000"), dir.path()) }).await.unwrap();
+    wait_until(&m, a.id, |t| t.state == TaskState::Completed).await;
+
+    let requests: Vec<_> = fx.requests().into_iter().filter(|r| r.path == "/file/100000").collect();
+    let header = |r: &common::Request, name: &str| r.headers.get(name).cloned();
+    for r in &requests {
+        assert_eq!(header(r, "user-agent").as_deref(), Some("Site/1"));
+        assert_eq!(header(r, "x-site").as_deref(), Some("1"));
+        assert_eq!(header(r, "referer").as_deref(), Some("https://own.example/"));
+    }
+    let ranges: Vec<(u64, u64)> = requests
+        .iter()
+        .filter_map(|r| r.range.as_deref()?.strip_prefix("bytes=")?.split_once('-').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())))
+        .filter(|&(start, end)| (start, end) != (0, 0))
+        .collect();
+    assert!(ranges.iter().all(|&(start, end)| end - start < 16 * KB), "a range exceeded 16 KiB: {ranges:?}");
 }

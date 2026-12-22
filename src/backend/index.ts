@@ -68,6 +68,8 @@ export type { TaskId } from './bindings/TaskId';
 export type { TaskState } from './bindings/TaskState';
 export type { TaskUpdate } from './bindings/TaskUpdate';
 export type { Category } from './bindings/Category';
+export type { SiteSetting } from './bindings/SiteSetting';
+export type { SiteProxy } from './bindings/SiteProxy';
 export type { Matching } from './bindings/Matching';
 export type { Rule } from './bindings/Rule';
 export type { Target } from './bindings/Target';

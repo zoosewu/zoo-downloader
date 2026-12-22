@@ -210,7 +210,8 @@
       "system": "システム",
       "download": "ダウンロード",
       "links": "新しいリンク",
-      "file": "設定ファイル"
+      "file": "設定ファイル",
+      "sites": "サイト"
     },
     "startup": {
       "label": "サインイン時",
@@ -246,6 +247,32 @@
       "label": "ファイルの削除",
       "trash": "ごみ箱に移動",
       "permanent": "完全に削除"
+    },
+    "sites": {
+      "add": "サイトを追加",
+      "edit": "サイトを編集",
+      "site": "サイト",
+      "headers": "ヘッダー（1 行に「名前: 値」）",
+      "connections": "接続数",
+      "maxRequest": "1 リクエストの上限（MB）",
+      "speedLimit": "速度上限（KB/s）",
+      "proxy": "プロキシ",
+      "keep": "全体の設定",
+      "proxyDirect": "プロキシを使わない",
+      "proxyPool": "プロキシプール",
+      "proxyOnly": "{{proxy}} のみ",
+      "proxyOne": "指定のプロキシ",
+      "proxyGone": "一覧から削除されたプロキシ",
+      "badNumber": "数値は 1 以上の整数にするか、空欄にしてください",
+      "badHeaders": "各行を「名前: 値」の形で書いてください",
+      "headerCount": "ヘッダー {{count}} 個",
+      "connectionCount": "接続 {{count}} 本",
+      "requestSize": "1 回 {{size}} MB",
+      "nothing": "全体の設定",
+      "empty": "サイトの設定はまだありません。一致するダウンロードはここの User-Agent、ヘッダー、接続数、プロキシ、速度上限を使います。最初に一致したものが適用されます。",
+      "more": "{{site}} のオプション",
+      "editAction": "編集",
+      "deleteAction": "削除"
     }
   },
   "modules": {

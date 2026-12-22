@@ -21,6 +21,7 @@ fn config() -> Config {
         transfer_retry: RetryPolicy { max_attempts: 4, base_delay: Duration::from_millis(5), max_delay: Duration::from_millis(10) },
         user_agent: None,
         categories: Default::default(),
+        sites: Default::default(),
     }
 }
 
@@ -89,4 +90,18 @@ async fn without_fallback_a_dead_pool_fails_the_task() {
     assert_eq!(task.state, TaskState::Failed);
     assert!(matches!(task.error, Some(CoreError::NoConnection(_))), "{:?}", task.error);
     assert!(fx.requests().is_empty());
+}
+
+#[test]
+fn a_chosen_proxy_is_used_alone_until_it_is_removed() {
+    let store = tempfile::tempdir().unwrap();
+    let pool = Arc::new(ProxyPool::open(store.path().join("proxies.json")).unwrap());
+    pool.import("127.0.0.1:1\n127.0.0.1:2");
+    let second = pool.list()[1].id.to_string();
+    let only = ProxyPool::only(&pool, &second);
+    for _ in 0..3 {
+        assert_eq!(only.acquire().unwrap().proxy.as_deref(), Some(second.as_str()));
+    }
+    pool.remove(second.parse().unwrap()).unwrap();
+    assert!(matches!(only.acquire(), Err(CoreError::NoConnection(_))));
 }

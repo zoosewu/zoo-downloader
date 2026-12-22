@@ -24,6 +24,7 @@ fn config() -> Config {
         transfer_retry: RetryPolicy { max_attempts: 2, base_delay: Duration::from_millis(10), max_delay: Duration::from_millis(20) },
         user_agent: None,
         categories: Default::default(),
+        sites: Default::default(),
     }
 }
 

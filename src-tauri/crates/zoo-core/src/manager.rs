@@ -11,7 +11,9 @@
 //! Commands change the visible state immediately (pause shows Paused at once); the job's
 //! final report only fills in what the command could not know (completion, failure).
 
-use crate::connection::ConnectionSource;
+use crate::connection::{ConnectionSource, Direct};
+use crate::proxy_pool::ProxyPool;
+use crate::site::{self, SiteProxy, SiteSetting};
 use crate::category::Classifier;
 use crate::error::CoreError;
 use crate::naming;
@@ -65,6 +67,7 @@ enum Cmd {
     Segments(TaskId, Reply<SegmentMap>),
     UpdateConfig(Config),
     SetConnection(Arc<dyn ConnectionSource>),
+    SetProxyPool(Arc<ProxyPool>),
     Shutdown(oneshot::Sender<()>),
 }
 
@@ -107,6 +110,8 @@ impl DownloadManager {
             rate: Arc::new(RateLimiter::new(cfg.speed_limit)),
             cfg,
             conn,
+            direct: Arc::new(Direct::new()?),
+            pool: None,
             resolver,
             tasks,
             jobs: HashMap::new(),
@@ -211,6 +216,10 @@ impl DownloadManager {
     pub fn set_connection_source(&self, conn: Arc<dyn ConnectionSource>) {
         let _ = self.tx.send(Cmd::SetConnection(conn));
     }
+    /// The pool that site settings may send downloads through, whatever the default source is.
+    pub fn set_proxy_pool(&self, pool: Arc<ProxyPool>) {
+        let _ = self.tx.send(Cmd::SetProxyPool(pool));
+    }
     /// Stop all transfers, keeping their progress and state for the next start.
     pub async fn shutdown(&self) {
         let _ = self.ask(Cmd::Shutdown).await;
@@ -284,7 +293,10 @@ struct SiteGate {
 
 struct Actor {
     cfg: Config,
+    /// Where requests go unless a site setting says otherwise.
     conn: Arc<dyn ConnectionSource>,
+    direct: Arc<dyn ConnectionSource>,
+    pool: Option<Arc<ProxyPool>>,
     resolver: Arc<dyn Resolver>,
     rate: Arc<RateLimiter>,
     /// Sorted by `Task::order`, which is also the queue order.
@@ -412,6 +424,7 @@ impl Actor {
                 self.pump();
             }
             Cmd::SetConnection(conn) => self.conn = conn,
+            Cmd::SetProxyPool(pool) => self.pool = Some(pool),
             Cmd::Shutdown(_) => unreachable!("handled in run"),
         }
         self.save();
@@ -554,12 +567,20 @@ impl Actor {
         }
     }
 
-    /// A task's own limit now.
+    /// A task's own limit now: its own, and its site's.
     fn own_rate(&self, task: &Task) -> Option<u64> {
-        if self.away && task.unlimited_when_away {
-            None
-        } else {
-            task.speed_limit
+        let own = if self.away && task.unlimited_when_away { None } else { task.speed_limit };
+        let site = self.cfg.sites.find(&task.url).and_then(|s| s.speed_limit);
+        own.into_iter().chain(site).min()
+    }
+
+    /// Where a download's requests go: as its site setting says, else the default.
+    fn connection_for(&self, setting: Option<&SiteSetting>) -> Arc<dyn ConnectionSource> {
+        match (setting.map(|s| &s.proxy), &self.pool) {
+            (Some(SiteProxy::Direct), _) => self.direct.clone(),
+            (Some(SiteProxy::Pool), Some(pool)) => pool.clone(),
+            (Some(SiteProxy::Only { id }), Some(pool)) => ProxyPool::only(pool, id),
+            _ => self.conn.clone(),
         }
     }
 
@@ -816,21 +837,22 @@ impl Actor {
             subfolder: task.subfolder.clone(),
             tags: task.custom_tags.then(|| task.tags.clone()),
         });
+        let setting = self.cfg.sites.find(&task.url);
         let spec = TransferSpec {
             origin: task.url.clone(),
             url: task.url.clone(),
-            headers: with_user_agent(task.headers.clone(), self.cfg.user_agent.as_deref()),
+            headers: own_headers(task, setting, self.cfg.user_agent.as_deref()),
             dir: task.dir.clone(),
             name: task.name.clone(),
             part_path: part_path_of(task),
-            connections: self.cfg.connections_per_task,
+            connections: setting.and_then(|s| s.connections).unwrap_or(self.cfg.connections_per_task),
             min_split: self.cfg.min_split,
-            max_request: None,
+            max_request: setting.and_then(|s| s.max_request),
             retry: self.cfg.transfer_retry,
             decrypt: None,
         };
         let ctx = Ctx {
-            conn: self.conn.clone(),
+            conn: self.connection_for(setting),
             rate: self.rate.clone(),
             own_rate: Arc::new(RateLimiter::new(self.own_rate(task))),
             progress: Arc::new(Progress::starting_at(task.downloaded, task.total)),
@@ -1130,7 +1152,7 @@ async fn run_job(
     let (may_rename, placer) = (may_rename.is_some(), may_rename.flatten());
     // `first`: only the first resolution may name the file.
     let (mut first, mut resolved_again, mut over_quota) = (true, false, 0);
-    let (connections, own_headers) = (spec.connections, std::mem::take(&mut spec.headers));
+    let (connections, max_request, own_headers) = (spec.connections, spec.max_request, std::mem::take(&mut spec.headers));
     loop {
         let report: resolve::PhaseReport = {
             let msgs = msgs.clone();
@@ -1152,9 +1174,9 @@ async fn run_job(
         }
         let server_may_name = may_name && source.filename.is_none();
         spec.url = source.url;
-        spec.headers = merge_headers(source.headers, &own_headers);
+        spec.headers = merge_headers(source.headers, &own_headers, site::same_site(&spec.url, &spec.origin));
         spec.connections = source.max_connections.map_or(connections, |max| connections.min(max.max(1)));
-        spec.max_request = source.max_segment_size;
+        spec.max_request = max_request.into_iter().chain(source.max_segment_size).min();
         spec.decrypt = source.decrypt;
         let _ = msgs.send(JobMsg::Phase(id, Phase::Transferring));
         let result = match transfer::probe_source(&spec, ctx).await {
@@ -1234,7 +1256,7 @@ fn check_url(url: &str) -> Result<(), CoreError> {
 /// Headers the transfer sets itself.
 const RESERVED_HEADERS: [&str; 3] = ["range", "host", "content-length"];
 
-fn check_headers(headers: &[(String, String)]) -> Result<(), CoreError> {
+pub(crate) fn check_headers(headers: &[(String, String)]) -> Result<(), CoreError> {
     for (name, value) in headers {
         let header = reqwest::header::HeaderName::from_bytes(name.as_bytes())
             .map_err(|_| CoreError::Invalid(format!("invalid header name {name:?}")))?;
@@ -1251,17 +1273,35 @@ fn has_header(headers: &[(String, String)], name: &str) -> bool {
     headers.iter().any(|(n, _)| n.eq_ignore_ascii_case(name))
 }
 
-/// The configured User-Agent, unless the task sets its own.
-fn with_user_agent(mut headers: Vec<(String, String)>, user_agent: Option<&str>) -> Vec<(String, String)> {
-    if let Some(ua) = user_agent.filter(|_| !has_header(&headers, "user-agent")) {
-        headers.push(("User-Agent".into(), ua.into()));
+/// The task's own headers, then what its site setting adds, then the configured User-Agent:
+/// each only where the earlier ones leave a header out.
+fn own_headers(task: &Task, setting: Option<&SiteSetting>, user_agent: Option<&str>) -> Vec<(String, String)> {
+    let mut headers = task.headers.clone();
+    let site_ua = setting.map(|s| s.user_agent.trim()).filter(|ua| !ua.is_empty());
+    let from_site = setting.map(|s| s.headers.clone()).unwrap_or_default();
+    let ua = site_ua.or(user_agent).map(|ua| ("User-Agent".to_string(), ua.to_string()));
+    for (name, value) in from_site.into_iter().chain(ua) {
+        if !has_header(&headers, &name) {
+            headers.push((name, value));
+        }
     }
     headers
 }
 
+/// Headers whose values are the user's credentials on the site they came from.
+const CREDENTIALS: [&str; 2] = ["cookie", "authorization"];
+
 /// `resolved` (from the site module) wins over the task's own headers of the same name.
-fn merge_headers(mut resolved: Vec<(String, String)>, own: &[(String, String)]) -> Vec<(String, String)> {
-    let missing: Vec<_> = own.iter().filter(|(name, _)| !has_header(&resolved, name)).cloned().collect();
+/// The module's headers, then the task's own where the module leaves them out. The user's
+/// credentials go only to the site they came from (`same_site`): a module's link elsewhere
+/// (a CDN) gets the module's headers alone for them.
+fn merge_headers(mut resolved: Vec<(String, String)>, own: &[(String, String)], same_site: bool) -> Vec<(String, String)> {
+    let credential = |name: &str| CREDENTIALS.iter().any(|c| name.eq_ignore_ascii_case(c));
+    let missing: Vec<_> = own
+        .iter()
+        .filter(|(name, _)| !has_header(&resolved, name) && (same_site || !credential(name)))
+        .cloned()
+        .collect();
     resolved.extend(missing);
     resolved
 }

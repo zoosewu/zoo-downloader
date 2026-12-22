@@ -1,11 +1,12 @@
-// Settings → Downloads: where and how fast, what happens to new links, the browser extension,
-// and retrying.
+// Settings → Downloads: where and how fast, what happens to new links, how particular sites are
+// downloaded, the browser extension, and retrying.
 import { Box, Button, Switch, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
 import { open } from '@tauri-apps/plugin-dialog';
 import { settingsAtom } from '../stores/settingsStore';
 import BrowserExtensionSection from './BrowserExtensionSection';
+import SiteSettings from './SiteSettings';
 import { SectionedPanel, SettingRow, SettingsGroup } from './settings/layout';
 import { ChoiceField, NumberField } from './settings/fields';
 import { AwayLimitField, SpeedLimitField, useOverallSpeedLimit } from './SpeedLimit';
@@ -23,6 +24,7 @@ export default function DownloadSettings() {
       sections={[
         { id: 'download', label: t('settings.section.download'), content: <Download /> },
         { id: 'links', label: t('settings.section.links'), content: <Links /> },
+        { id: 'sites', label: t('settings.section.sites'), content: <SiteSettings /> },
         { id: 'extension', label: t('settings.extension.title'), content: <BrowserExtensionSection /> },
         { id: 'retry', label: t('settings.autoRetry'), content: <Retry /> },
       ]}

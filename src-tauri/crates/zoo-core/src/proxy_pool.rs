@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use ts_rs::TS;
 use uuid::Uuid;
 
@@ -239,6 +239,51 @@ impl ProxyPool {
     }
 }
 
+impl ProxyPool {
+    /// Requests through proxy `id` of `pool` alone (a site setting chose it), whatever its
+    /// health; they fail if it is no longer in the pool.
+    pub fn only(pool: &Arc<Self>, id: &str) -> Arc<dyn ConnectionSource> {
+        Arc::new(OneProxy { pool: pool.clone(), id: Uuid::parse_str(id).ok() })
+    }
+
+    /// The client for the proxy at `index`, made once.
+    fn client(st: &mut State, index: usize) -> Result<Lease, CoreError> {
+        let proxy = &st.proxies[index];
+        let (id, url) = (proxy.id, proxy.url());
+        let client = match st.clients.get(&id) {
+            Some(c) => c.clone(),
+            None => {
+                let proxy = reqwest::Proxy::all(&url).map_err(|e| CoreError::NoConnection(format!("bad proxy {url}: {e}")))?;
+                let client = client_builder()
+                    .proxy(proxy)
+                    .build()
+                    .map_err(|e| CoreError::NoConnection(format!("cannot build client for {url}: {e}")))?;
+                st.clients.insert(id, client.clone());
+                client
+            }
+        };
+        Ok(Lease { client, proxy: Some(id.to_string()) })
+    }
+}
+
+struct OneProxy {
+    pool: Arc<ProxyPool>,
+    id: Option<Uuid>,
+}
+
+impl ConnectionSource for OneProxy {
+    fn acquire(&self) -> Result<Lease, CoreError> {
+        let mut st = self.pool.state.lock().unwrap();
+        let index = st.proxies.iter().position(|p| Some(p.id) == self.id);
+        let index = index.ok_or_else(|| CoreError::NoConnection("the proxy chosen for this site is no longer in the proxy list".into()))?;
+        ProxyPool::client(&mut st, index)
+    }
+
+    fn report(&self, lease: &Lease, outcome: Outcome) {
+        self.pool.report(lease, outcome);
+    }
+}
+
 impl ConnectionSource for ProxyPool {
     fn acquire(&self) -> Result<Lease, CoreError> {
         let mut st = self.state.lock().unwrap();
@@ -262,21 +307,7 @@ impl ConnectionSource for ProxyPool {
 
         let index = candidates[st.cursor % candidates.len()];
         st.cursor = st.cursor.wrapping_add(1);
-        let proxy = &st.proxies[index];
-        let (id, url) = (proxy.id, proxy.url());
-        let client = match st.clients.get(&id) {
-            Some(c) => c.clone(),
-            None => {
-                let proxy = reqwest::Proxy::all(&url).map_err(|e| CoreError::NoConnection(format!("bad proxy {url}: {e}")))?;
-                let client = client_builder()
-                    .proxy(proxy)
-                    .build()
-                    .map_err(|e| CoreError::NoConnection(format!("cannot build client for {url}: {e}")))?;
-                st.clients.insert(id, client.clone());
-                client
-            }
-        };
-        Ok(Lease { client, proxy: Some(id.to_string()) })
+        Self::client(&mut st, index)
     }
 
     fn report(&self, lease: &Lease, outcome: Outcome) {
