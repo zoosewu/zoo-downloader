@@ -121,8 +121,16 @@ async fn handle(app: &AppHandle, request: Request) -> Response {
             log::info!("download added by the browser extension");
             let headers = add.headers();
             // The Referer is the page the link is on: kept as the download's source.
-            let AddDownload { url, filename, referer: page_url, ask, .. } = add;
+            let AddDownload { url, filename, referer: page_url, ask, size, .. } = add;
             let (downloads, settings) = (app.state::<Downloads>(), app.state::<SettingsState>());
+            // The new link of a download whose old one expired (`refresh_link`).
+            let waiting = app.state::<crate::refresh_link::Waiting>().take(filename.as_deref(), size, std::time::Instant::now());
+            if let Some(id) = waiting {
+                return match crate::refresh_link::apply(&downloads, id, url, headers).await {
+                    Ok(task) => Response::ok(Some(task.name)),
+                    Err(e) => error_response(e.into()),
+                };
+            }
             let at_once = if ask { None } else { urls::starts_at_once(&url, &app.state::<SiteModules>(), &settings).await };
             let Some(file) = at_once else {
                 // The user checks it first, with the browser's headers kept.

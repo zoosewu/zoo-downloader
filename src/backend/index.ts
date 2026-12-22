@@ -151,6 +151,8 @@ export const backend = {
     relocation: (id: TaskId) => call<string | null>('downloads_relocation', { id }),
     /** Move a task that is not running, with its file, to its category's folder. */
     relocate: (id: TaskId) => call<Task>('downloads_relocate', { id }),
+    /** Open the download's page; the browser's next link for the same file replaces its expired one. */
+    refreshLink: (id: TaskId) => call<null>('downloads_refresh_link', { id }),
     /** Change the URL or headers of a task that is not running. */
     update: (id: TaskId, update: TaskUpdate) => call<Task>('downloads_update', { id, update }),
     /**

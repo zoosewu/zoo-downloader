@@ -51,7 +51,8 @@ Zoo Downloader（shell 的 browser_bridge 模組）
 
 - `page: true`（2026-12-16）：使用者打開的網頁，擴充比對到模組的 `urlPatterns`。app 只在有模組處理它時加入（`urlRegex` 也要符合），否則回 `unhandled`，網頁不會被當成檔案下載。舊版 app 不回傳 patterns，所以擴充不會送給它。
 - `ask: true`：使用者選了右鍵「用 Zoo Downloader 另存…」，app 一律打開新增視窗（不看自動下載的設定），讓使用者選存放位置；省略為 `false`。舊版 app 會忽略它（照自動下載的設定）。
-- `filename`、`referer`、`userAgent`、`cookie` 都可省略。`filename` 只是建議，app 仍會清理（只取 basename、拒絕 `..`）。
+- `size`（2026-12-22）：瀏覽器知道的檔案大小（bytes）。app 等某個任務的新連結時（右鍵「重新取得下載連結」，2 分鐘內）用檔名或大小認出它，改成更新那個任務，不新增下載。
+- `filename`、`size`、`referer`、`userAgent`、`cookie` 都可省略。`filename` 只是建議，app 仍會清理（只取 basename、拒絕 `..`）。
 - app 把 `referer`、`userAgent`、`cookie` 轉成任務的 `headers`（`Referer`、`User-Agent`、`Cookie`），走 zoo-core 既有的 header 檢查。
 - 下載到設定的預設目錄，立即開始（遵守同時下載上限）。
 

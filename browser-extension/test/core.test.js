@@ -231,6 +231,15 @@ describe('takeover', () => {
     expect(suggest.mock.calls.length).toBeLessThanOrEqual(1);
   });
 
+  test("sends the file's size when the browser knows it", async () => {
+    const chrome = fakeChrome();
+    await takeOver(chrome, item({ fileSize: -1, totalBytes: 1234 }));
+    expect(chrome.sent[0].message.size).toBe(1234);
+    const unknown = fakeChrome();
+    await takeOver(unknown, item({ fileSize: 0, totalBytes: 0 }));
+    expect(unknown.sent[0].message.size).toBeUndefined();
+  });
+
   test('an InPrivate download goes with the InPrivate cookies', async () => {
     const chrome = fakeChrome({ cookies: [{ name: 'regular', value: '1' }], privateCookies: [{ name: 'private', value: '2' }] });
     await takeOver(chrome, item({ incognito: true }));

@@ -128,7 +128,8 @@
       "deleteConfirm": "Move {{count}} downloaded file(s) to the Recycle Bin and remove the downloads?",
       "deleteAction": "Delete",
       "speedLimit": "Speed limit…",
-      "deleteConfirmPermanent": "Delete {{count}} downloaded files for good and remove these downloads?"
+      "deleteConfirmPermanent": "Delete {{count}} downloaded files for good and remove these downloads?",
+      "refreshLink": "Get a new link"
     },
     "limit": "Limit {{speed}}",
     "speedLimitEach": "Speed limit for each",

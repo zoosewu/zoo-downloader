@@ -156,7 +156,6 @@ impl DownloadManager {
         self.ask(|r| Cmd::SetTags(id, tags, r)).await?
     }
 
-    /// The user's note on the task, in any state; empty removes it.
     /// The folder a task's category puts it in, when that is not where it is.
     pub async fn relocation(&self, id: TaskId) -> Result<Option<PathBuf>, CoreError> {
         self.ask(|r| Cmd::Relocation(id, r)).await?
@@ -165,6 +164,7 @@ impl DownloadManager {
     pub async fn relocate(&self, id: TaskId) -> Result<Task, CoreError> {
         self.ask(|r| Cmd::Relocate(id, r)).await?
     }
+    /// The user's note on the task, in any state; empty removes it.
     pub async fn set_note(&self, id: TaskId, note: String) -> Result<Task, CoreError> {
         self.ask(|r| Cmd::SetNote(id, note, r)).await?
     }

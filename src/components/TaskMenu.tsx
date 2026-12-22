@@ -19,7 +19,7 @@ import { backend, type Task, type TaskId } from '../backend';
 import { tasksByIdAtom, upsertTaskAtom } from '../stores/downloadStore';
 import { useCategories } from '../hooks/useCategories';
 import { useDownloadActions } from '../hooks/useDownloadActions';
-import { actionsFor, canRestart, type Action } from '../utils/taskActions';
+import { actionsFor, canRefreshLink, canRestart, type Action } from '../utils/taskActions';
 import DeleteFilesDialog from './DeleteFilesDialog';
 import { SpeedLimitPopover } from './SpeedLimit';
 import { useAway } from '../hooks/useAway';
@@ -62,6 +62,7 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
   const restartable = tasks.filter((task) => canRestart(task.state));
   const finished = tasks.filter((task) => task.state === 'completed');
   const only = tasks.length === 1 ? tasks[0] : null;
+  const refreshable = only !== null && canRefreshLink(only);
 
   const toggleCategory = (id: string) => {
     // On for all unless every one already has it.
@@ -115,6 +116,7 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
         {pausable.length > 0 && item(t('downloads.actions.pause'), run(pausable, (task) => actions.pause(task.id)))}
         {retryable.length > 0 && item(t('downloads.actions.retry'), run(retryable, (task) => actions.retry(task.id)))}
         {restartable.length > 0 && item(t('downloads.menu.restart'), run(restartable, (task) => actions.restart(task.id)))}
+        {refreshable && item(t('downloads.menu.refreshLink'), run([only], (task) => backend.downloads.refreshLink(task.id)))}
         {(resumable.length > 0 || pausable.length > 0 || retryable.length > 0 || restartable.length > 0) && <Divider />}
 
         {only?.state === 'completed' && item(t('downloads.actions.openFile'), run([only], (task) => backend.downloads.openFile(task.id)))}

@@ -128,7 +128,8 @@
       "deleteConfirm": "把 {{count}} 個已下載的檔案移到資源回收筒，並移除這些下載？",
       "deleteAction": "刪除",
       "speedLimit": "速度限制…",
-      "deleteConfirmPermanent": "永久刪除 {{count}} 個已下載的檔案，並移除這些下載？"
+      "deleteConfirmPermanent": "永久刪除 {{count}} 個已下載的檔案，並移除這些下載？",
+      "refreshLink": "重新取得下載連結"
     },
     "limit": "上限 {{speed}}",
     "speedLimitEach": "各自的速度限制",

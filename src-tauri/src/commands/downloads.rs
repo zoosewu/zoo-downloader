@@ -248,6 +248,31 @@ mod tests {
     }
 }
 
+/// Open the download's page so the user can start it in the browser again; the extension's
+/// next link for the same file replaces the expired one (`refresh_link`).
+#[tauri::command]
+pub async fn downloads_refresh_link(
+    id: String,
+    app: AppHandle,
+    downloads: State<'_, Downloads>,
+    waiting: State<'_, crate::refresh_link::Waiting>,
+) -> CmdResult<()> {
+    let id = task_id(&id)?;
+    let task = downloads.manager.list().await?.into_iter().find(|t| t.id == id);
+    let Some(task) = task.filter(crate::refresh_link::can_refresh) else {
+        return Err(CommandError::new("invalid", "this download cannot get a new link from its page"));
+    };
+    let page = task.page_url.clone().unwrap_or_default();
+    // Only web pages: the page URL came from the browser, but is opened by the system.
+    if !(page.starts_with("https://") || page.starts_with("http://")) {
+        return Err(CommandError::new("invalid", "the download's page is not a web page"));
+    }
+    waiting.wait(&task, std::time::Instant::now());
+    app.opener()
+        .open_url(&page, None::<&str>)
+        .map_err(|e| CommandError::new("io", format!("cannot open the page: {e}")))
+}
+
 /// Remove finished downloads whose file is gone (moved or deleted outside the app); never
 /// touches a file. Returns the removed ids.
 #[tauri::command]

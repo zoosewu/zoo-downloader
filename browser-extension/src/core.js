@@ -53,10 +53,12 @@ async function cookieStore(chrome, { tabId, incognito }) {
  * own store (InPrivate has a separate one). The extension runs in InPrivate windows only when
  * the user allows it there; then it works the same as in other windows.
  */
-export async function addRequest(chrome, { url, filename, referer, userAgent, tabId, incognito, ask }) {
+export async function addRequest(chrome, { url, filename, size, referer, userAgent, tabId, incognito, ask }) {
   const request = { type: 'add', url };
   if (ask) request.ask = true;
   if (filename) request.filename = filename;
+  // Lets the app recognise a file it waits a fresh link for, even when the site renamed it.
+  if (size > 0) request.size = size;
   if (referer) request.referer = referer;
   if (userAgent) request.userAgent = userAgent;
   const store = await cookieStore(chrome, { tabId, incognito });
@@ -173,6 +175,7 @@ export function createTakeover(chrome, { userAgent, now = Date.now, timeoutMs = 
       const request = await addRequest(chrome, {
         url,
         filename: basename(item.filename),
+        size: item.fileSize > 0 ? item.fileSize : item.totalBytes,
         referer: item.referrer,
         userAgent,
         incognito: Boolean(item.incognito),

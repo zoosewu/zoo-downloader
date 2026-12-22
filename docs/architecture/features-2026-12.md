@@ -55,6 +55,7 @@
 - 打開 `page_url`，app 記下「等這個任務的新連結」（2 分鐘）。
 - 這段時間擴充送來的 `add`：檔名相同或大小相同 → 更新舊任務的網址、Cookie、headers（`downloads_update`），接著繼續；大小變了走既有的「來源已變更」。
 - 2 分鐘沒等到：照一般下載處理，任務不動。
+- 實作：`src-tauri/src/refresh_link.rs`（`Waiting`、`can_refresh`、`apply`），命令 `downloads_refresh_link`；擴充的 `add` 多帶 `size`（瀏覽器知道時）。檔名比對不分大小寫；已暫停的接著續傳，失敗、已取消的重試。只認擴充接管的下載（擴充的「接管瀏覽器下載」關掉時，瀏覽器自己下載，app 收不到）。
 
 ## 網站設定
 

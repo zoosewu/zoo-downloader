@@ -9,6 +9,7 @@ mod deep_link;
 mod downloads;
 mod models;
 mod notifications;
+mod refresh_link;
 mod site_modules;
 mod storage;
 mod utils;
@@ -22,7 +23,7 @@ use commands::downloads::{
     categories_match, downloads_add, downloads_cancel, downloads_clear_finished,
     downloads_list, downloads_move, downloads_pause, downloads_pause_all, downloads_remove, downloads_open_file, downloads_show_in_folder, downloads_resume,
     downloads_restart, downloads_resume_all, downloads_retry, downloads_segments, downloads_set_note, downloads_set_speed_limit, downloads_set_tags, downloads_update,
-    downloads_relocate, downloads_relocation, downloads_remove_missing,
+    downloads_refresh_link, downloads_relocate, downloads_relocation, downloads_remove_missing,
 };
 use commands::site_modules::{
     captcha_answer, captcha_open_window, captcha_pending, modules_add_source, modules_cancel_install, modules_install,
@@ -87,6 +88,7 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             downloads_move,
             downloads_relocation,
             downloads_remove_missing,
+            downloads_refresh_link,
             downloads_relocate,
             downloads_pause_all,
             downloads_resume_all,
@@ -200,6 +202,7 @@ pub fn run() {
         .manage(clipboard_watch::OwnCopy::default())
         .manage(when_done::State::default())
         .manage(away::Away::default())
+        .manage(refresh_link::Waiting::default())
         // App commands answer the main window only. Captcha windows show other sites' pages and
         // must not reach the app (capabilities cover plugin commands, not these).
         .invoke_handler(move |invoke| {

@@ -128,7 +128,8 @@
       "deleteConfirm": "ダウンロード済みの {{count}} 個のファイルをごみ箱に移し、ダウンロードを削除しますか？",
       "deleteAction": "削除",
       "speedLimit": "速度制限…",
-      "deleteConfirmPermanent": "ダウンロードした {{count}} 個のファイルを完全に削除し、これらのダウンロードを削除しますか？"
+      "deleteConfirmPermanent": "ダウンロードした {{count}} 個のファイルを完全に削除し、これらのダウンロードを削除しますか？",
+      "refreshLink": "ダウンロードリンクを再取得"
     },
     "limit": "上限 {{speed}}",
     "speedLimitEach": "それぞれの速度制限",

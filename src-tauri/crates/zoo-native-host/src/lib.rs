@@ -52,6 +52,9 @@ pub struct AddDownload {
     pub user_agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cookie: Option<String>,
+    /// The file's size in bytes, when the browser knows it. An older app ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
     /// The user asked where to save it: always to the add window, even when downloads from the
     /// browser start at once. An older app ignores it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -176,7 +179,7 @@ mod tests {
     #[test]
     fn parses_ping_and_add_in_camel_case() {
         assert_eq!(parse_request(r#"{"v":1,"type":"ping"}"#), Ok(Request::Ping));
-        let add = parse_request(r#"{"v":1,"type":"add","url":"https://a/b.zip","filename":"b.zip","userAgent":"UA","cookie":"a=1"}"#);
+        let add = parse_request(r#"{"v":1,"type":"add","url":"https://a/b.zip","filename":"b.zip","userAgent":"UA","cookie":"a=1","size":42}"#);
         assert_eq!(
             add,
             Ok(Request::Add(AddDownload {
@@ -184,6 +187,7 @@ mod tests {
                 filename: Some("b.zip".into()),
                 user_agent: Some("UA".into()),
                 cookie: Some("a=1".into()),
+                size: Some(42),
                 referer: None,
                 ask: false,
                 page: false,
