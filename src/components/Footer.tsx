@@ -1,4 +1,5 @@
-// The status bar: counts, the overall speed (click it to change the overall limit), version.
+// The status bar: counts, the overall speed (click it to change the overall limit), what happens
+// when every download is done (click to choose), version.
 import React, { useState } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { useAtomValue } from 'jotai';
@@ -6,13 +7,24 @@ import { useTranslation } from 'react-i18next';
 import { taskCountsAtom } from '../stores/downloadStore';
 import { formatSpeed } from '../utils/downloadCalculations';
 import { SpeedLimitPopover, useOverallSpeedLimit } from './SpeedLimit';
+import { WhenDoneMenu } from './WhenDone';
+import { useWhenDone } from '../hooks/useWhenDone';
 import { version } from '../../package.json';
+
+/** Footer text that opens something. */
+const FooterButton: React.FC<{ onClick: (e: React.MouseEvent<HTMLElement>) => void; children: React.ReactNode }> = ({ onClick, children }) => (
+  <ButtonBase onClick={onClick} sx={{ px: 0.75, mx: -0.75, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}>
+    <Typography variant="caption">{children}</Typography>
+  </ButtonBase>
+);
 
 const Footer: React.FC = () => {
   const { t } = useTranslation();
   const counts = useAtomValue(taskCountsAtom);
   const limit = useOverallSpeedLimit();
   const [limitAt, setLimitAt] = useState<HTMLElement | null>(null);
+  const whenDone = useWhenDone();
+  const [whenDoneAt, setWhenDoneAt] = useState<HTMLElement | null>(null);
 
   return (
     <Box
@@ -41,20 +53,15 @@ const Footer: React.FC = () => {
         <Typography variant="caption">
           {t('downloads.statistics.completedDownloads')}: <strong>{counts.completed}</strong>
         </Typography>
-        <ButtonBase
-          onClick={(e) => setLimitAt(e.currentTarget)}
-          sx={{ px: 0.75, mx: -0.75, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}
-        >
-          <Typography variant="caption">
-            {t('downloads.statistics.currentSpeed')}: <strong>{formatSpeed(counts.speed)}</strong>
-            {limit.value !== null && (
-              <Box component="span" sx={{ color: 'text.secondary' }}>
-                {' · '}
-                {t('downloads.limit', { speed: formatSpeed(limit.value * 1024) })}
-              </Box>
-            )}
-          </Typography>
-        </ButtonBase>
+        <FooterButton onClick={(e) => setLimitAt(e.currentTarget)}>
+          {t('downloads.statistics.currentSpeed')}: <strong>{formatSpeed(counts.speed)}</strong>
+          {limit.value !== null && (
+            <Box component="span" sx={{ color: 'text.secondary' }}>
+              {' · '}
+              {t('downloads.limit', { speed: formatSpeed(limit.value * 1024) })}
+            </Box>
+          )}
+        </FooterButton>
       </Box>
       <SpeedLimitPopover
         open={limitAt !== null}
@@ -68,6 +75,19 @@ const Footer: React.FC = () => {
 
       {/* Right side - app info */}
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+        {whenDone && (
+          <FooterButton onClick={(e) => setWhenDoneAt(e.currentTarget)}>
+            {t('whenDone.label')}:{' '}
+            {whenDone.action === 'nothing' ? (
+              <Box component="span" sx={{ color: 'text.secondary' }}>
+                {t('whenDone.actions.nothing')}
+              </Box>
+            ) : (
+              <strong>{t(`whenDone.actions.${whenDone.action}`)}</strong>
+            )}
+          </FooterButton>
+        )}
+        <WhenDoneMenu anchorEl={whenDoneAt} onClose={() => setWhenDoneAt(null)} />
         <Typography variant="caption" color="text.secondary">
           Zoo Downloader v{version}
         </Typography>

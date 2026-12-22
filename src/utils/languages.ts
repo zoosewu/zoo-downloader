@@ -77,7 +77,20 @@ export async function applyLanguage(setting: string): Promise<void> {
   if (code !== i18n.language) await i18n.changeLanguage(code);
   const t = i18n.getFixedT(code);
   await backend.app
-    .setTrayLabels({ showHide: t('tray.showHide'), pauseAll: t('tray.pauseAll'), resumeAll: t('tray.resumeAll'), quit: t('tray.quit') })
+    .setTrayLabels({
+      showHide: t('tray.showHide'),
+      pauseAll: t('tray.pauseAll'),
+      resumeAll: t('tray.resumeAll'),
+      quit: t('tray.quit'),
+      whenDone: t('whenDone.label'),
+      whenDoneActions: {
+        nothing: t('whenDone.actions.nothing'),
+        sleep: t('whenDone.actions.sleep'),
+        hibernate: t('whenDone.actions.hibernate'),
+        shutdown: t('whenDone.actions.shutdown'),
+        quit: t('whenDone.actions.quit'),
+      },
+    })
     .catch((error) => console.warn('[tray] cannot set the menu language:', error.message));
   await backend.app
     .setNotificationLabels({
@@ -85,6 +98,7 @@ export async function applyLanguage(setting: string): Promise<void> {
       failed: t('notify.failed'),
       started: t('notify.started'),
       startedMany: t('notify.startedMany', { n: '{count}' }),
+      whenDone: t('whenDone.notify', { action: '{action}' }),
     })
     .catch((error) => console.warn('[notify] cannot set the notification language:', error.message));
 }

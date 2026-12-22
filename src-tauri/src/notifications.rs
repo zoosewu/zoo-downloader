@@ -34,6 +34,8 @@ pub struct NotificationLabels {
     pub started: String,
     /// `{count}` is the number of downloads.
     pub started_many: String,
+    /// Every download is done; `{action}` (a tray label) happens in a minute unless cancelled.
+    pub when_done: String,
 }
 
 impl Default for NotificationLabels {
@@ -43,6 +45,7 @@ impl Default for NotificationLabels {
             failed: "Download failed".into(),
             started: "Download started".into(),
             started_many: "Started {count} downloads".into(),
+            when_done: "All downloads done: {action} in 60 seconds".into(),
         }
     }
 }
@@ -80,6 +83,14 @@ pub fn init(app: &AppHandle) {
             let _ = handle.emit(FOCUS_TASK_EVENT, id);
         }
     });
+}
+
+/// Every download is done and `action` comes after a countdown (shown regardless of the
+/// notification settings: the computer is about to change state).
+pub fn when_done(app: &AppHandle, action: crate::when_done::WhenDone) {
+    let name = app_window::labels(app).when_done_actions.of(action).to_string();
+    let title = lock(&app.state::<Notifier>().labels).when_done.replace("{action}", &name);
+    show(app, &title, "", None);
 }
 
 /// The download finished: completed, or failed for good.

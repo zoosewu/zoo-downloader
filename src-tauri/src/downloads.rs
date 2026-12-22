@@ -64,6 +64,7 @@ pub fn forward_events(app: AppHandle) {
         loop {
             match rx.recv().await {
                 Ok(event) => {
+                    crate::when_done::on_event(&app, &event);
                     match &event {
                         Event::Finished(task) => crate::notifications::finished(&app, task).await,
                         Event::Upserted(task) => crate::notifications::upserted(&app, task),

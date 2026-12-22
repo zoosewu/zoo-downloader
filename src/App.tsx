@@ -21,6 +21,8 @@ import { useClipboard } from './hooks/useClipboard';
 import { usePageGuards } from './hooks/usePageGuards';
 import { useDownloadSync } from './hooks/useDownloadSync';
 import { useModulesSync } from './hooks/useSiteModules';
+import { useWhenDoneSync } from './hooks/useWhenDone';
+import { WhenDoneCountdown } from './components/WhenDone';
 import CaptchaDialog from './components/CaptchaDialog';
 import ErrorBoundary from './components/ErrorBoundary';
 import AddDownloadsDialog from './components/AddDownloads';
@@ -47,6 +49,7 @@ function App() {
   useClipboard(tauriReady);
   useDownloadSync(tauriReady);
   useModulesSync(tauriReady);
+  useWhenDoneSync(tauriReady);
   useAutomaticUpdateChecks(tauriReady);
   const { currentPage } = useNavigation();
   const [currentTheme] = useAtom(themeAtom);
@@ -131,6 +134,7 @@ function App() {
           <CaptchaDialog />
           <SourceChangedPrompt />
           <DeepLinkDialog />
+          <WhenDoneCountdown />
         </ErrorBoundary>
       </Box>
     </ThemeProvider>

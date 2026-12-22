@@ -6,13 +6,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::Deserialize;
-use tauri::menu::{Menu, MenuItem};
+use crate::when_done::{self, WhenDone};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Window, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
 use ts_rs::TS;
 
-use crate::commands::error::{CmdResult, CommandError};
+use crate::commands::error::CmdResult;
 use crate::models::settings::AppSettings;
 use crate::MAIN_WINDOW;
 
@@ -32,11 +33,50 @@ pub struct TrayLabels {
     pub pause_all: String,
     pub resume_all: String,
     pub quit: String,
+    /// The "when every download is done" submenu.
+    pub when_done: String,
+    pub when_done_actions: WhenDoneLabels,
+}
+
+/// Names of the `WhenDone` choices.
+#[derive(Debug, Clone, PartialEq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WhenDoneLabels {
+    pub nothing: String,
+    pub sleep: String,
+    pub hibernate: String,
+    pub shutdown: String,
+    pub quit: String,
+}
+
+impl WhenDoneLabels {
+    pub fn of(&self, action: WhenDone) -> &str {
+        match action {
+            WhenDone::Nothing => &self.nothing,
+            WhenDone::Sleep => &self.sleep,
+            WhenDone::Hibernate => &self.hibernate,
+            WhenDone::Shutdown => &self.shutdown,
+            WhenDone::Quit => &self.quit,
+        }
+    }
 }
 
 impl Default for TrayLabels {
     fn default() -> Self {
-        Self { show_hide: "Show/Hide".into(), pause_all: "Pause all".into(), resume_all: "Resume all".into(), quit: "Quit".into() }
+        Self {
+            show_hide: "Show/Hide".into(),
+            pause_all: "Pause all".into(),
+            resume_all: "Resume all".into(),
+            quit: "Quit".into(),
+            when_done: "When done".into(),
+            when_done_actions: WhenDoneLabels {
+                nothing: "Do nothing".into(),
+                sleep: "Sleep".into(),
+                hibernate: "Hibernate".into(),
+                shutdown: "Shut down".into(),
+                quit: "Quit Zoo Downloader".into(),
+            },
+        }
     }
 }
 
@@ -71,17 +111,47 @@ fn toggle(app: &AppHandle) {
     }
 }
 
+pub fn labels(app: &AppHandle) -> TrayLabels {
+    app.state::<Labels>().0.lock().unwrap().clone()
+}
+
+const WHEN_DONE_PREFIX: &str = "when_done:";
+
 fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let labels = app.state::<Labels>().0.lock().unwrap().clone();
+    let labels = labels(app);
+    let status = when_done::status(app);
+    let choices = status
+        .available
+        .iter()
+        .map(|&action| {
+            let id = format!("{WHEN_DONE_PREFIX}{}", serde_json::to_value(action).unwrap().as_str().unwrap_or_default());
+            CheckMenuItem::with_id(app, id, labels.when_done_actions.of(action), true, status.action == action, None::<&str>)
+        })
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let choices: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = choices.iter().map(|c| c as _).collect();
     Menu::with_items(
         app,
         &[
             &MenuItem::with_id(app, "show_hide", labels.show_hide, true, None::<&str>)?,
             &MenuItem::with_id(app, "pause_all", labels.pause_all, true, None::<&str>)?,
             &MenuItem::with_id(app, "resume_all", labels.resume_all, true, None::<&str>)?,
+            &Submenu::with_items(app, labels.when_done, true, &choices)?,
+            &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "quit", labels.quit, true, None::<&str>)?,
         ],
     )
+}
+
+/// Rebuild the tray menu (its "when done" check marks follow `when_done`).
+pub fn refresh_tray(app: &AppHandle) {
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        match menu(app) {
+            Ok(menu) => {
+                let _ = tray.set_menu(Some(menu));
+            }
+            Err(e) => log::warn!("cannot rebuild the tray menu: {e}"),
+        }
+    }
 }
 
 fn create_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -100,7 +170,12 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
             });
         }
         "quit" => app.exit(0),
-        _ => {}
+        id => {
+            let action = id.strip_prefix(WHEN_DONE_PREFIX).and_then(|a| serde_json::from_value::<WhenDone>(serde_json::json!(a)).ok());
+            if let Some(action) = action {
+                when_done::set(app, action);
+            }
+        }
     })
     .on_tray_icon_event(|tray, event| {
         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
@@ -173,9 +248,6 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
 #[tauri::command]
 pub async fn app_set_tray_labels(labels: TrayLabels, app: AppHandle) -> CmdResult<()> {
     *app.state::<Labels>().0.lock().unwrap() = labels;
-    if let Some(tray) = app.tray_by_id(TRAY) {
-        let menu = menu(&app).map_err(|e| CommandError::new("tray", e.to_string()))?;
-        tray.set_menu(Some(menu)).map_err(|e| CommandError::new("tray", e.to_string()))?;
-    }
+    refresh_tray(&app);
     Ok(())
 }

@@ -451,5 +451,19 @@
     "alreadyAdded": "「{{name}}」は追加済みです",
     "alreadyInstalled": "「{{name}}」はインストール済みです",
     "notInSource": "{{source}} に「{{module}}」モジュールはありません"
+  },
+  "whenDone": {
+    "label": "完了後",
+    "actions": {
+      "nothing": "何もしない",
+      "sleep": "スリープ",
+      "hibernate": "休止状態",
+      "shutdown": "シャットダウン",
+      "quit": "Zoo Downloader を終了"
+    },
+    "notify": "ダウンロードがすべて完了しました：60 秒後に{{action}}",
+    "title": "ダウンロードがすべて完了しました",
+    "countdown": "{{seconds}} 秒後に{{action}}",
+    "runNow": "今すぐ実行"
   }
 }

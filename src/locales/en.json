@@ -451,5 +451,19 @@
     "alreadyAdded": "“{{name}}” is already added",
     "alreadyInstalled": "“{{name}}” is already installed",
     "notInSource": "{{source}} has no module “{{module}}”"
+  },
+  "whenDone": {
+    "label": "When done",
+    "actions": {
+      "nothing": "Do nothing",
+      "sleep": "Sleep",
+      "hibernate": "Hibernate",
+      "shutdown": "Shut down",
+      "quit": "Quit Zoo Downloader"
+    },
+    "notify": "Downloads finished: {{action}} in 60 seconds",
+    "title": "Downloads finished",
+    "countdown": "{{action}} in {{seconds}} seconds",
+    "runNow": "Do it now"
   }
 }

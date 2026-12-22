@@ -7,4 +7,8 @@ export type NotificationLabels = { completed: string, failed: string, started: s
 /**
  * `{count}` is the number of downloads.
  */
-startedMany: string, };
+startedMany: string, 
+/**
+ * Every download is done; `{action}` (a tray label) happens in a minute unless cancelled.
+ */
+whenDone: string, };

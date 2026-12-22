@@ -1,0 +1,99 @@
+# 2026-12 功能批次規格
+
+2026-12-22 與使用者討論定案。參考 Mister Download Manager（MDM）說明網站的做法，但不沿用它的程式（GPL-3.0）。
+順序：A → B → H → 分類資料夾 → 重新取得連結 → 網站設定 → C → D → E → F → G。每項一個 commit。
+
+## A. 下載完的動作
+
+- 入口：頁尾與系統匣選單「完成後：無／睡眠／休眠／關機／結束 app」。
+- 只用一次：觸發（或取消）後回到「無」；不存進設定檔，重新啟動 app 也是「無」。
+- 「全部完成」：沒有任務是下載中、等待中、排程中，也沒有失敗任務在等自動重試或網站限制。失敗、暫停、已取消不算。
+  選了動作的當下若已經沒有工作，不觸發（要等「有工作 → 沒工作」的轉變）。
+- 觸發：主視窗顯示 60 秒倒數對話框（可取消或立即執行），同時發系統通知。倒數結束才執行。
+- 執行前先停止下載並存檔（同 `app_prepare_update`）。
+- 平台指令：Windows `shutdown /s /t 0`、`SetSuspendState`（睡眠／休眠）；macOS `osascript`／`pmset sleepnow`；Linux `systemctl poweroff|suspend|hibernate`。不支援的選項不顯示。
+- 判斷放在 shell（依 zoo-core 事件與 `list`），zoo-core 不知道這件事。
+
+## B. 離開電腦時
+
+- 設定（下載 → 速度，以及頁尾的限速彈出視窗）：
+  - 「離開電腦時」下拉：不變（預設）／解除總體上限／改用上限 X KB/s。
+  - 「閒置判定」分鐘數，預設 1。
+- 閒置時的上限**取代**原本的總體上限（沒有總體上限也照樣套用 X）。
+- 每個下載的速度限制對話框多一個勾選「離開電腦時解除」（`Task.speedLimitAway`，預設不勾）：閒置時不受自己的上限限制，仍受總體（閒置時的）上限。
+- 一有輸入立刻恢復。判斷：每 2 秒讀系統最後輸入時間（Windows `GetLastInputInfo`；macOS `CGEventSourceSecondsSinceLastEventType`）。Linux 不支援：選項反灰並說明。
+- 頁尾速度旁顯示「離開模式」。
+- zoo-core：`Config.away: Option<AwayLimit>` 不放進 core；core 只提供 `set_away(bool)`，由 shell 依閒置狀態呼叫；core 依 `Config.speed_limit_away` 與任務的 `speed_limit_away` 決定實際的 rate。
+
+## H. 刪除檔案
+
+- 鍵盤：Delete＝移除（不刪檔，不確認）；Shift+Delete＝確認對話框，「同時刪除檔案」預設勾選。（與 G 一起做）
+- 設定（一般）：「刪除檔案時：移到資源回收筒（預設）／永久刪除」。
+- 移到回收筒失敗（網路磁碟、USB）：前端問「這個磁碟沒有資源回收筒，要永久刪除嗎？」，確認後以永久刪除重送。
+- 檔案已不在：只移除紀錄，不報錯。工具列／右鍵加「移除檔案已不存在的項目」（`downloads_remove_missing`，只看已完成的任務）。
+- 空資料夾：刪除檔案後，若所在資料夾是 app 建立的（分享資料夾結構、分類資料夾）且已空，一併移除，往上到下載資料夾為止。app 建立的資料夾記在任務上（`Task.createdDirs`）。
+- 部分檔一律直接刪除（不進回收筒）。
+
+## 分類存放位置
+
+- `Category.folder: String`：空白＝不變；相對路徑＝放在這一批的資料夾底下；絕對路徑＝直接放那裡。不能含 `..`。
+- 多個分類符合：分類清單中最前面、且有設定存放位置的那個。分類清單可拖曳排序。
+- 這一批的資料夾：新增視窗選的（手動改過也一樣），否則預設下載資料夾。任務記住 `baseDir`，`dir` = 套用後的結果。
+- 分享資料夾：`<分類資料夾>/<分享資料夾結構>`。
+- 時機：
+  - 新增時依網址與已知檔名套用；新增視窗每列顯示最終位置。
+  - 模組命名檔案後重算分類（既有行為）；分類變了且還沒寫入資料就換資料夾。
+  - 手動改分類：未完成的任務直接改資料夾（部分檔跟著搬）；已完成的提示「移動檔案到〈分類〉的資料夾？」（`downloads_move`）。
+  - 規則或存放位置被修改：只影響之後新增的任務。
+- 不存在的資料夾自動建立。
+
+## 重新取得下載連結
+
+- 右鍵選單「重新取得下載連結」：只給有 `page_url`、沒有模組、未完成也未在執行的任務。
+- 打開 `page_url`，app 記下「等這個任務的新連結」（2 分鐘）。
+- 這段時間擴充送來的 `add`：檔名相同或大小相同 → 更新舊任務的網址、Cookie、headers（`downloads_update`），接著繼續；大小變了走既有的「來源已變更」。
+- 2 分鐘沒等到：照一般下載處理，任務不動。
+
+## 網站設定
+
+- 設定 → 下載「網站設定」清單，第一條符合的生效，可拖曳排序。
+- 網站寫法：`example.com`、`*.example.com`（只比對子網域）、可加 `https://` 限定協定；比對任務的網址。
+- 每條可設（空白＝沿用全域）：User-Agent、headers、連線數、每段大小、代理（沿用全域／不用代理／代理池／指定一個代理）、速度上限。
+- 與模組：模組設的 UA、headers 優先，網站設定只補沒設的；連線數、每段大小取較小值；代理與速度上限由網站設定決定。
+- Cookie、Authorization 只送給原本的網站：檢查轉址行為。
+
+## C. 網路
+
+1. 代理池支援 `socks5://`、`socks5h://`，以及 `user:pass@`（HTTP 與 SOCKS）。
+2. 綁定網卡：設定選一張網卡（或「自動」），下載的連線從它的位址出去（reqwest `local_address`）；網卡不見時下載失敗，不改走別的網卡。
+3. 「代理都不能用時直接連線」加說明：關掉＝斷線保護。
+4. 模組 host 的連線目前固定直連（`no_proxy`，為了在本機檢查 DNS 結果）。綁定網卡要一併套用；代理是否套用在實作時決定並記錄於此。
+
+## D. 匯入匯出
+
+- 設定匯出／匯入：JSON（`zoo-downloader-settings` + 版本）。包含分類、網站設定、限速、代理清單、模組來源清單、一般選項。不含網站帳號、更新狀態、下載資料夾以外的機器路徑。匯入前預覽要覆蓋哪些項目。
+- 下載清單匯出：選取的或全部；純網址 txt，或完整 JSON（網址、檔名、資料夾、備註、標籤、來源網頁、非敏感 headers）。Cookie、Authorization 不匯出。
+- 匯入：txt（既有）、上面的 JSON、IDM `.ef2`。都進新增視窗。
+- 不做：搬移未完成的下載到別台電腦。
+
+## E. 本機 API
+
+- named pipe 協定 v2（`browser_bridge`，同一使用者才能連）：新增 `list`、`pause`、`resume`、`remove`（`deleteFile`）、`events`（持續回傳）。
+- `zoo-downloader-cli`：`add <url> [--dir] [--name] [--ask]`、`list [--json]`、`pause <id|all>`、`resume <id|all>`、`remove <id> [--delete-file]`、`mcp`。app 沒開會啟動它。隨安裝檔附上。
+- MCP（`zoo-downloader-cli mcp`，stdio）：`list_downloads`、`add_download`、`pause_downloads`、`resume_downloads`、`remove_downloads`；不能改設定。
+- 不做：aria2 RPC、手機遙控。
+
+## F. 介面
+
+1. 主題：淺色／深色／跟隨系統（新安裝預設跟隨系統）。
+2. 介面縮放 80%–200%（WebView zoom）。
+3. 表格欄位：顯示／隱藏、拖曳調整順序、點標題排序（排序時停用拖曳排隊）。
+4. 置頂迷你視窗：總速度、進行中數量；從系統匣或頁尾開啟。
+
+## G. 無障礙
+
+- 表格鍵盤：上下鍵選取、Enter 開啟檔案、Space 暫停／繼續、Delete／Shift+Delete（見 H）、Shift+F10／選單鍵開右鍵選單。
+- 所有只有圖示的按鈕加 `aria-label`；對話框開關時焦點正確。
+- `aria-live`：只報完成、失敗、加入 N 個檔案。
+- 對比檢查、`prefers-reduced-motion`。
+- 驗證：UI Automation 看名稱與角色；Narrator／NVDA 實聽由使用者做。

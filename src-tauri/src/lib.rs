@@ -11,6 +11,7 @@ mod notifications;
 mod site_modules;
 mod storage;
 mod utils;
+mod when_done;
 
 #[cfg(test)]
 mod bindings;
@@ -36,6 +37,7 @@ use commands::settings::{
     settings_update, SettingsState,
 };
 use deep_link::deep_link_take;
+use when_done::{when_done_cancel, when_done_run_now, when_done_set, when_done_status};
 use add_window::{add_window_import, add_window_open, add_window_take};
 use commands::urls::{urls_inspect, urls_list};
 use browser_bridge::install::{extension_open_page, extension_open_store, extension_setup, extension_show_folder};
@@ -128,6 +130,10 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             add_window_take,
             add_window_import,
             deep_link_take,
+            when_done_status,
+            when_done_set,
+            when_done_cancel,
+            when_done_run_now,
     ];
     handle(invoke)
 }
@@ -185,6 +191,7 @@ pub fn run() {
         .manage(add_window::Pending::default())
         .manage(deep_link::Pending::default())
         .manage(clipboard_watch::OwnCopy::default())
+        .manage(when_done::State::default())
         // App commands answer the main window only. Captcha windows show other sites' pages and
         // must not reach the app (capabilities cover plugin commands, not these).
         .invoke_handler(move |invoke| {
@@ -210,6 +217,7 @@ pub fn run() {
                 .map_err(|e| format!("cannot start the download manager: {e}"))?;
             app.manage(downloads);
             notifications::init(app.handle());
+            tauri::async_runtime::block_on(when_done::init(app.handle()));
             downloads::forward_events(app.handle().clone());
             downloads::forward_proxy_changes(app.handle().clone());
 

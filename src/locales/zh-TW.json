@@ -451,5 +451,19 @@
     "alreadyAdded": "已經加入過「{{name}}」",
     "alreadyInstalled": "「{{name}}」已經安裝",
     "notInSource": "{{source}} 裡沒有「{{module}}」模組"
+  },
+  "whenDone": {
+    "label": "完成後",
+    "actions": {
+      "nothing": "不做任何事",
+      "sleep": "睡眠",
+      "hibernate": "休眠",
+      "shutdown": "關機",
+      "quit": "結束 Zoo Downloader"
+    },
+    "notify": "下載都完成了：60 秒後{{action}}",
+    "title": "下載都完成了",
+    "countdown": "{{seconds}} 秒後{{action}}",
+    "runNow": "立即執行"
   }
 }

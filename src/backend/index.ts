@@ -29,6 +29,8 @@ import type { UserLocale } from './bindings/UserLocale';
 import type { TrayLabels } from './bindings/TrayLabels';
 import type { NotificationLabels } from './bindings/NotificationLabels';
 import type { DeepLinkRequest } from './bindings/DeepLinkRequest';
+import type { WhenDone } from './bindings/WhenDone';
+import type { WhenDoneStatus } from './bindings/WhenDoneStatus';
 
 export type { AppSettings } from './bindings/AppSettings';
 export type { AddItem } from './bindings/AddItem';
@@ -57,6 +59,8 @@ export type { StartMode } from './bindings/StartMode';
 export type { SegmentMap } from './bindings/SegmentMap';
 export type { ActiveRange } from './bindings/ActiveRange';
 export type { Task } from './bindings/Task';
+export type { WhenDone } from './bindings/WhenDone';
+export type { WhenDoneStatus } from './bindings/WhenDoneStatus';
 export type { TaskId } from './bindings/TaskId';
 export type { TaskState } from './bindings/TaskState';
 export type { TaskUpdate } from './bindings/TaskUpdate';
@@ -181,6 +185,15 @@ export const backend = {
     /** The system notifications in the page's language. */
     setNotificationLabels: (labels: NotificationLabels) => call<null>('app_set_notification_labels', { labels }),
   },
+  whenDone: {
+    /** What happens once every download is done (this run only), and its countdown. */
+    status: () => call<WhenDoneStatus>('when_done_status'),
+    set: (action: WhenDone) => call<WhenDoneStatus>('when_done_set', { action }),
+    /** Stop the countdown; nothing happens. */
+    cancel: () => call<WhenDoneStatus>('when_done_cancel'),
+    /** Do it now instead of at the end of the countdown. */
+    runNow: () => call<null>('when_done_run_now'),
+  },
   locales: {
     /** The user's language files (`<app data>/locales/<code>.json`), unparsed. */
     list: () => call<UserLocale[]>('locales_list'),
@@ -264,6 +277,8 @@ export const backend = {
     onFocusTask: (handler: (id: TaskId) => void) => subscribe('focus-task', handler),
     /** Links from web pages are waiting (`deepLinks.take`); the window is already shown. */
     onDeepLink: (handler: () => void) => subscribe<null>('deep-link', () => handler()),
+    /** The "when done" choice or its countdown changed; the window is shown when a countdown starts. */
+    onWhenDoneChanged: (handler: (status: WhenDoneStatus) => void) => subscribe('when-done-changed', handler),
   },
 };
 
