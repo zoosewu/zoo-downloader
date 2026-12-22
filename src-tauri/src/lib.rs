@@ -8,6 +8,7 @@ mod commands;
 mod deep_link;
 mod downloads;
 mod models;
+mod network;
 mod notifications;
 mod refresh_link;
 mod site_modules;
@@ -34,6 +35,7 @@ use commands::proxy::{proxies_clear, proxies_import, proxies_list, proxies_remov
 use commands::app::app_prepare_update;
 use app_window::app_set_tray_labels;
 use notifications::app_set_notification_labels;
+use network::network_adapters;
 use commands::locales::{locales_list, locales_open_folder};
 use commands::settings::{
     load_settings_from_file, settings_export, settings_get, settings_import, settings_reset,
@@ -89,6 +91,7 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             downloads_relocation,
             downloads_remove_missing,
             downloads_refresh_link,
+            network_adapters,
             downloads_relocate,
             downloads_pause_all,
             downloads_resume_all,
@@ -221,10 +224,13 @@ pub fn run() {
             let modules = site_modules::SiteModules::open(&data_dir)
                 .map_err(|e| format!("cannot open the site-module marketplace: {e}"))?;
             let resolver = modules.resolver.clone();
+            // One network for downloads and site modules: both leave from the chosen adapter.
+            let network = Arc::new(zoo_core::connection::Network::default());
+            modules.resolver.set_network(network.clone());
             app.manage(modules);
             site_modules::start(app.handle().clone(), settings.check_module_updates);
             // DownloadManager spawns its actor on the current runtime.
-            let downloads = tauri::async_runtime::block_on(async { Downloads::start(&data_dir, &settings, resolver) })
+            let downloads = tauri::async_runtime::block_on(async { Downloads::start(&data_dir, &settings, resolver, network) })
                 .map_err(|e| format!("cannot start the download manager: {e}"))?;
             app.manage(downloads);
             notifications::init(app.handle());
@@ -232,6 +238,7 @@ pub fn run() {
             downloads::forward_events(app.handle().clone());
             downloads::forward_proxy_changes(app.handle().clone());
             away::start(app.handle().clone());
+            network::start(app.handle().clone());
 
             browser_bridge::start(app.handle().clone());
             deep_link::init(app.handle());

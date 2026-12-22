@@ -74,7 +74,8 @@ export function ChoiceField<T extends string>({
   minWidth?: number;
 }) {
   return (
-    <Select size="small" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as T)} sx={{ minWidth }}>
+    // displayEmpty: an option may be "" (like "automatic"), and still shows its label.
+    <Select size="small" value={value} displayEmpty disabled={disabled} onChange={(e) => onChange(e.target.value as T)} sx={{ minWidth }}>
       {options.map((o) => (
         <MenuItem key={o.value} value={o.value} disabled={o.disabled}>
           {o.label}

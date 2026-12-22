@@ -25,7 +25,11 @@ awayMinutes: number, enableProxy: boolean,
 /**
  * When every proxy is unusable, connect directly instead of failing.
  */
-proxyFallbackDirect: boolean, proxyVerificationIntervalHours: number, enableClipboardMonitoring: boolean, 
+proxyFallbackDirect: boolean, 
+/**
+ * The network adapter (by name) downloads leave from; empty: the system's choice.
+ */
+networkAdapter: string, proxyVerificationIntervalHours: number, enableClipboardMonitoring: boolean, 
 /**
  * Deleted download files go to the recycle bin (else they are deleted for good).
  */

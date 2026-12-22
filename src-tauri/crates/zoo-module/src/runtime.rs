@@ -68,7 +68,7 @@ pub enum Done {
 /// A call for the app (`serve`).
 pub fn call(module: &ModuleRef, work: Work, limits: Limits, options: HostOptions, link: CallLink) -> Result<Done, ModuleError> {
     let policy = Policy::new(&module.grants.allow_domains, options.allow_loopback);
-    let net = Net::new(policy, Credentials::new(&module.grants.credentials), Transport::Live, None)
+    let net = Net::new(policy, Credentials::new(&module.grants.credentials), Transport::Live, None, limits.local_address)
         .map_err(|message| ModuleError::Crashed { message })?;
     run_call(&module.entry, module.api_version, work, limits, Rc::new(net), Rc::new(link))
 }

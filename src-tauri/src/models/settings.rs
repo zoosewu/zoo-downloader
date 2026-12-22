@@ -33,6 +33,9 @@ pub struct AppSettings {
     /// When every proxy is unusable, connect directly instead of failing.
     #[serde(default = "default_true")]
     pub proxy_fallback_direct: bool,
+    /// The network adapter (by name) downloads leave from; empty: the system's choice.
+    #[serde(default)]
+    pub network_adapter: String,
     pub proxy_verification_interval_hours: u64, // default 24
 
     // UI settings
@@ -141,6 +144,7 @@ impl Default for AppSettings {
             away_minutes: default_away_minutes(),
             enable_proxy: false,
             proxy_fallback_direct: true,
+            network_adapter: String::new(),
             proxy_verification_interval_hours: 24,
             enable_clipboard_monitoring: true,
             delete_to_trash: true,

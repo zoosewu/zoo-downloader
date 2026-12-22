@@ -150,7 +150,6 @@
   },
   "settings": {
     "general": "General",
-    "proxy": "Proxy",
     "advanced": "Advanced",
     "downloadPath": "Download Path",
     "selectPath": "Select Folder",
@@ -273,14 +272,55 @@
       "more": "Options for {{site}}",
       "editAction": "Edit",
       "deleteAction": "Delete"
-    }
+    },
+    "network": "Network"
   },
   "proxy": {
     "mode": {
       "label": "Download through proxies",
-      "off": "No",
-      "fallback": "Yes; connect directly when none works",
-      "only": "Only through proxies"
+      "off": "Off",
+      "fallback": "On; connect directly when none works",
+      "only": "Only through proxies",
+      "onlyHint": "When no proxy works, downloads fail instead of connecting directly (kill switch)."
+    },
+    "stats": {
+      "total": "Total",
+      "active": "Active",
+      "failed": "Failed",
+      "blacklisted": "Blacklisted",
+      "health": "Average health"
+    },
+    "import": "Import proxies",
+    "reset": "Reset failed",
+    "clear": "Clear all",
+    "remove": "Remove",
+    "confirm": "OK",
+    "resetConfirm": "Reset all failed proxies?",
+    "clearConfirm": "Remove all {{count}} proxies? This cannot be undone.",
+    "removeConfirm": "Remove this proxy?",
+    "importFailed": "Import failed",
+    "resetFailed": "Reset failed",
+    "clearFailed": "Clearing failed",
+    "removeFailed": "Removing failed",
+    "imported": "Imported {{count}} proxies",
+    "duplicates": "{{count}} already listed",
+    "invalid": "{{count}} lines unreadable (line {{line}}: {{why}})",
+    "separator": "; ",
+    "empty": "No proxies yet. Import a text file with one per line:",
+    "column": {
+      "address": "Address",
+      "status": "Status",
+      "health": "Health",
+      "requests": "Succeeded / failed",
+      "latency": "Average latency",
+      "lastUsed": "Last used"
+    },
+    "status": {
+      "unknown": "Unknown",
+      "verifying": "Checking",
+      "active": "Active",
+      "failed": "Failed",
+      "blacklisted": "Blacklisted"
     }
   },
   "captcha": {
@@ -526,5 +566,17 @@
     "title": "Downloads finished",
     "countdown": "{{action}} in {{seconds}} seconds",
     "runNow": "Do it now"
+  },
+  "network": {
+    "adapter": {
+      "title": "Adapter",
+      "label": "Network adapter for downloads",
+      "auto": "Automatic (system choice)",
+      "gone": "{{name}} (not available now)",
+      "strict": "When this adapter is not available, downloads fail instead of using another one. Site modules connect through it too."
+    },
+    "proxy": {
+      "title": "Proxies"
+    }
   }
 }

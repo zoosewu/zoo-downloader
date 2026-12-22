@@ -150,7 +150,6 @@
   },
   "settings": {
     "general": "一般",
-    "proxy": "代理",
     "advanced": "進階",
     "downloadPath": "下載路徑",
     "selectPath": "選擇資料夾",
@@ -273,14 +272,55 @@
       "more": "{{site}} 的選項",
       "editAction": "編輯",
       "deleteAction": "刪除"
-    }
+    },
+    "network": "網路"
   },
   "proxy": {
     "mode": {
       "label": "透過代理下載",
       "off": "不使用",
       "fallback": "使用；都無法使用時直接連線",
-      "only": "只透過代理"
+      "only": "只透過代理",
+      "onlyHint": "代理都不能用時下載會失敗，不會直接連線（斷線保護）。"
+    },
+    "stats": {
+      "total": "總數",
+      "active": "活躍",
+      "failed": "失敗",
+      "blacklisted": "黑名單",
+      "health": "平均健康度"
+    },
+    "import": "匯入代理",
+    "reset": "重置失敗",
+    "clear": "清空全部",
+    "remove": "移除",
+    "confirm": "確定",
+    "resetConfirm": "確定要重置所有失敗的代理？",
+    "clearConfirm": "確定要清空所有 {{count}} 個代理？此操作無法撤銷。",
+    "removeConfirm": "確定要移除此代理？",
+    "importFailed": "匯入失敗",
+    "resetFailed": "重置失敗",
+    "clearFailed": "清空失敗",
+    "removeFailed": "移除失敗",
+    "imported": "匯入 {{count}} 個代理",
+    "duplicates": "{{count}} 個重複",
+    "invalid": "{{count}} 行無法讀取（第 {{line}} 行：{{why}}）",
+    "separator": "；",
+    "empty": "尚無代理。按「匯入代理」從文字檔載入，每行一個：",
+    "column": {
+      "address": "地址",
+      "status": "狀態",
+      "health": "健康度",
+      "requests": "成功 / 失敗",
+      "latency": "平均延遲",
+      "lastUsed": "最後使用"
+    },
+    "status": {
+      "unknown": "未知",
+      "verifying": "檢查中",
+      "active": "活躍",
+      "failed": "失敗",
+      "blacklisted": "黑名單"
     }
   },
   "captcha": {
@@ -526,5 +566,17 @@
     "title": "下載都完成了",
     "countdown": "{{seconds}} 秒後{{action}}",
     "runNow": "立即執行"
+  },
+  "network": {
+    "adapter": {
+      "title": "網卡",
+      "label": "下載使用的網卡",
+      "auto": "自動（系統決定）",
+      "gone": "{{name}}（目前不在）",
+      "strict": "這張網卡不在時下載會失敗，不會改走其他網卡。網站模組的連線也從這張網卡出去。"
+    },
+    "proxy": {
+      "title": "代理"
+    }
   }
 }

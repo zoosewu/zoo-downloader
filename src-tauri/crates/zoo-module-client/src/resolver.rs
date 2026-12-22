@@ -5,6 +5,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use zoo_core::cipher::Decrypt;
+use zoo_core::connection::{Bind, Network};
 use zoo_core::resolve::{Memory, PhaseReport, Resolving};
 use zoo_core::{Answers, CoreError, Phase, Resolver, Source};
 
@@ -34,11 +35,28 @@ pub struct ModuleResolver {
     modules: RwLock<Vec<InstalledModule>>,
     /// The user, for countdowns and captchas.
     user: Arc<dyn Interaction>,
+    /// The adapter module requests leave from, like downloads.
+    network: RwLock<Arc<Network>>,
 }
 
 impl ModuleResolver {
     pub fn new(supervisor: Arc<Supervisor>, user: Arc<dyn Interaction>) -> Self {
-        Self { supervisor, modules: RwLock::new(Vec::new()), user }
+        Self { supervisor, modules: RwLock::new(Vec::new()), user, network: RwLock::default() }
+    }
+
+    /// Module requests leave from the address `network` says, as downloads do.
+    pub fn set_network(&self, network: Arc<Network>) {
+        *self.network.write().unwrap() = network;
+    }
+
+    /// `installed`'s limits, with the address its requests leave from.
+    fn limits(&self, installed: &InstalledModule) -> Result<Limits, CoreError> {
+        let local_address = match self.network.read().unwrap().bind() {
+            Bind::Any => None,
+            Bind::Address(address) => Some(address),
+            Bind::Missing(name) => return Err(CoreError::NoConnection(format!("the network adapter {name:?} is not available"))),
+        };
+        Ok(Limits { local_address, ..installed.limits })
     }
 
     /// Replace the enabled modules (after install, removal, reordering or new credentials).
@@ -69,12 +87,13 @@ impl ModuleResolver {
             return Ok((vec![Listed { url: url.into(), filename: None, size: None, folder: None }], Answers::default()));
         };
         let id = installed.module.id.clone();
+        let limits = self.limits(&installed)?;
         let report: PhaseReport = Box::new(|_| {});
         let memory = Memory::default();
         let call = Reporting { user: self.user.as_ref(), report: &report, module: &id, memory: &memory };
         let items = self
             .supervisor
-            .list(installed.module, url, installed.limits, &call)
+            .list(installed.module, url, limits, &call)
             .await
             .map_err(|e| core_error(&id, e))?;
         if let Some(stray) = items.iter().find(|item| self.module_for(&item.url).is_none_or(|m| m.module.id != id)) {
@@ -95,11 +114,12 @@ impl Resolver for ModuleResolver {
         Box::pin(async move {
             let Some(installed) = self.module_for(url) else { return Ok(Source::direct(url)) };
             let id = installed.module.id.clone();
+            let limits = self.limits(&installed)?;
             report(Phase::Resolving { module: Some(id.clone()) });
             let call = Reporting { user: self.user.as_ref(), report: &report, module: &id, memory: &memory };
             let resolved = self
                 .supervisor
-                .resolve(installed.module, url, installed.limits, &call)
+                .resolve(installed.module, url, limits, &call)
                 .await
                 .map_err(|e| core_error(&id, e))?;
             // The host checked the keys; saving the encrypted bytes is never a fallback.

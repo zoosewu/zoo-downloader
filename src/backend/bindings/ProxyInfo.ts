@@ -2,7 +2,7 @@
 import type { ProxyStatus } from "./ProxyStatus";
 import type { ProxyType } from "./ProxyType";
 
-export type ProxyInfo = { id: string, host: string, port: number, proxyType: ProxyType, status: ProxyStatus, avgLatencyMs: number, successfulRequests: number, failedRequests: number, consecutiveFailures: number, lastVerified: string, lastUsed: string, 
+export type ProxyInfo = { id: string, host: string, port: number, proxyType: ProxyType, username?: string | null, status: ProxyStatus, avgLatencyMs: number, successfulRequests: number, failedRequests: number, consecutiveFailures: number, lastVerified: string, lastUsed: string, 
 /**
  * 0.0 - 1.0
  */

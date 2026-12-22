@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::broadcast::error::RecvError;
-use zoo_core::connection::{ConnectionSource, Direct};
+use zoo_core::connection::{ConnectionSource, Direct, Network};
 use zoo_core::proxy_pool::ProxyPool;
 use zoo_core::{CoreError, DownloadManager, Event, Phase, Task};
 use zoo_core::Resolver;
@@ -24,17 +24,19 @@ pub struct Downloads {
     pub manager: DownloadManager,
     pub pool: Arc<ProxyPool>,
     direct: Arc<Direct>,
+    /// The adapter every connection leaves from (`network`), site modules' too.
+    pub network: Arc<Network>,
 }
 
 impl Downloads {
     /// Load tasks and proxies from `data_dir` and start the manager on the current runtime.
     /// `modules` resolves share pages (see `site_modules`).
-    pub fn start(data_dir: &Path, settings: &AppSettings, modules: Arc<dyn Resolver>) -> Result<Self, CoreError> {
-        let pool = Arc::new(ProxyPool::open(data_dir.join("proxies.json"))?);
-        let direct = Arc::new(Direct::new()?);
+    pub fn start(data_dir: &Path, settings: &AppSettings, modules: Arc<dyn Resolver>, network: Arc<Network>) -> Result<Self, CoreError> {
+        let pool = Arc::new(ProxyPool::open(data_dir.join("proxies.json"))?.on(network.clone()));
+        let direct = Arc::new(Direct::on(network.clone()));
         let manager = DownloadManager::start_with(settings.engine_config(), data_dir, direct.clone(), modules)?;
-        manager.set_proxy_pool(pool.clone());
-        let downloads = Self { manager, pool, direct };
+        manager.set_sources(direct.clone(), pool.clone());
+        let downloads = Self { manager, pool, direct, network };
         downloads.apply(settings);
         Ok(downloads)
     }
@@ -43,6 +45,7 @@ impl Downloads {
     pub fn apply(&self, settings: &AppSettings) {
         self.manager.update_config(settings.engine_config());
         self.pool.set_fallback_direct(settings.proxy_fallback_direct);
+        crate::network::apply(self, &settings.network_adapter);
         let source: Arc<dyn ConnectionSource> = if settings.enable_proxy {
             self.pool.clone()
         } else {

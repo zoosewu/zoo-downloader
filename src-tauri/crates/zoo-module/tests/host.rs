@@ -71,7 +71,7 @@ async fn memory_hog_hits_heap_limit_and_host_survives() {
         "hog",
         "export default { resolve() { const a = []; for (;;) a.push(new Array(1000).fill(Math.random())); } };",
     );
-    let limits = Limits { heap_mb: 32, timeout_ms: 20_000 };
+    let limits = Limits { heap_mb: 32, timeout_ms: 20_000, ..Limits::default() };
     assert_eq!(host.resolve(hog, "https://a/", limits, &NoInteraction).await, Err(ModuleError::OutOfMemory { limit_mb: 32 }));
 
     assert!(host.resolve(module(&dir, "ok", OK), "https://a", Limits::default(), &NoInteraction).await.is_ok());

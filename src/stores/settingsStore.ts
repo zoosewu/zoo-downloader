@@ -37,6 +37,7 @@ const defaultSettings: AppSettings = {
   updateSkipped: null,
   categories: [],
   siteSettings: [],
+  networkAdapter: '',
 };
 
 // Settings atom

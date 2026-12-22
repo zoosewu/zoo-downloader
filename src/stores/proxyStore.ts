@@ -96,9 +96,9 @@ async function change<T>(set: Setter, work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Import a list file; resolves to how many were added. */
+/** Import a list file; resolves to what was added, repeated and unreadable. */
 export const importProxyListAtom = atom(null, (_get, set, filePath: string) =>
-  change(set, async () => (await backend.proxies.import(filePath)).added),
+  change(set, () => backend.proxies.import(filePath)),
 );
 
 export const removeProxyAtom = atom(null, (_get, set, proxyId: string) => change(set, () => backend.proxies.remove(proxyId)));

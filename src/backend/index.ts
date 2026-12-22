@@ -17,6 +17,7 @@ import type { AddItem } from './bindings/AddItem';
 import type { Event as DownloadEvent } from './bindings/Event';
 import type { ImportResult } from './bindings/ImportResult';
 import type { ProxyInfo } from './bindings/ProxyInfo';
+import type { Adapter } from './bindings/Adapter';
 import type { StartMode } from './bindings/StartMode';
 import type { SegmentMap } from './bindings/SegmentMap';
 import type { Task } from './bindings/Task';
@@ -70,6 +71,7 @@ export type { TaskUpdate } from './bindings/TaskUpdate';
 export type { Category } from './bindings/Category';
 export type { SiteSetting } from './bindings/SiteSetting';
 export type { SiteProxy } from './bindings/SiteProxy';
+export type { Adapter } from './bindings/Adapter';
 export type { Matching } from './bindings/Matching';
 export type { Rule } from './bindings/Rule';
 export type { Target } from './bindings/Target';
@@ -188,6 +190,10 @@ export const backend = {
     remove: (id: string) => call<null>('proxies_remove', { id }),
     clear: () => call<null>('proxies_clear'),
     resetFailed: () => call<null>('proxies_reset_failed'),
+  },
+  network: {
+    /** Network adapters with an address, for choosing the one downloads leave from. */
+    adapters: () => call<Adapter[]>('network_adapters'),
   },
   categories: {
     /** The categories the rules give this download (to pre-fill the add window). */

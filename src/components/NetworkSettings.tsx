@@ -1,5 +1,5 @@
-// Proxy settings: the imported proxies, their health, and list actions. Colors come from the
-// theme palette (success / warning / error), so the page follows light and dark mode.
+// Settings → Network: the adapter downloads leave from, and the proxies they may go through
+// (mode, health, list actions). Colors come from the theme palette.
 import { useEffect, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -40,12 +40,58 @@ import {
   clearAllProxiesAtom,
   resetFailedProxiesAtom,
 } from '../stores/proxyStore';
-import { backend, type ProxyStatus } from '../backend';
+import { backend, type Adapter, type ProxyInfo, type ProxyStatus } from '../backend';
 import { useTranslation } from 'react-i18next';
 import { settingsAtom } from '../stores/settingsStore';
 import { useUpdateSettings } from '../hooks/useUpdateSettings';
-import { SettingRow, SettingsGroup } from './settings/layout';
+import { SectionedPanel, SettingRow, SettingsGroup } from './settings/layout';
 import { ChoiceField } from './settings/fields';
+
+export default function NetworkSettings() {
+  const { t } = useTranslation();
+  return (
+    <SectionedPanel
+      id="network"
+      sections={[
+        { id: 'adapter', label: t('network.adapter.title'), content: <AdapterChoice /> },
+        { id: 'proxy', label: t('network.proxy.title'), content: <Proxies /> },
+      ]}
+    />
+  );
+}
+
+/** The address connections leave from, as the backend picks it: IPv4 first. */
+const used = (adapter: Adapter) => adapter.addresses.find((a) => !a.includes(':')) ?? adapter.addresses[0];
+
+/** Which network adapter downloads and site modules leave from. */
+function AdapterChoice() {
+  const { t } = useTranslation();
+  const chosen = useAtomValue(settingsAtom).networkAdapter;
+  const update = useUpdateSettings();
+  const [adapters, setAdapters] = useState<Adapter[] | null>(null);
+
+  useEffect(() => {
+    backend.network.adapters().then(setAdapters, () => setAdapters([]));
+  }, []);
+
+  // The chosen one stays listed while it is gone, so the choice is never changed silently.
+  const gone = chosen !== '' && adapters !== null && !adapters.some((a) => a.name === chosen);
+  const options = [
+    { value: '', label: t('network.adapter.auto') },
+    ...(adapters ?? []).map((a) => ({ value: a.name, label: `${a.name}（${used(a)}）` })),
+    ...(gone ? [{ value: chosen, label: t('network.adapter.gone', { name: chosen }) }] : []),
+  ];
+
+  return (
+    <SettingsGroup>
+      <SettingRow
+        label={t('network.adapter.label')}
+        description={chosen ? t('network.adapter.strict') : undefined}
+        control={<ChoiceField value={chosen} minWidth={280} onChange={(next) => update({ networkAdapter: next })} options={options} />}
+      />
+    </SettingsGroup>
+  );
+}
 
 type Mode = 'off' | 'fallback' | 'only';
 
@@ -59,6 +105,7 @@ function ProxyMode() {
     <SettingsGroup>
       <SettingRow
         label={t('proxy.mode.label')}
+        description={mode === 'only' ? t('proxy.mode.onlyHint') : undefined}
         control={
           <ChoiceField<Mode>
             value={mode}
@@ -84,17 +131,20 @@ const STATUS_COLOR: Record<ProxyStatus, 'success' | 'warning' | 'error' | 'info'
   blacklisted: 'error',
 };
 
+const TYPE_LABEL: Record<ProxyInfo['proxyType'], string> = { http: 'HTTP', socks5: 'SOCKS5', socks5h: 'SOCKS5h' };
+
 const healthColor = (score: number) => (score >= 80 ? 'success' : score >= 60 ? 'warning' : 'error');
 
-const formatTime = (timestamp: string | null) =>
-  timestamp ? new Date(timestamp).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
+const formatTime = (timestamp: string | null, locale: string) =>
+  timestamp ? new Date(timestamp).toLocaleString(locale, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
 
 interface Confirm {
   text: string;
   action: () => Promise<unknown>;
 }
 
-export default function ProxySettings() {
+function Proxies() {
+  const { t, i18n } = useTranslation();
   const [proxies] = useAtom(proxyListAtom);
   const stats = useAtomValue(proxyStatsAtom);
   const loading = useAtomValue(proxyLoadingAtom);
@@ -132,21 +182,27 @@ export default function ProxySettings() {
 
   const handleImport = () =>
     run(async () => {
-      const file = await open({ filters: [{ name: 'Text Files', extensions: ['txt'] }] });
+      const file = await open({ filters: [{ name: 'Text', extensions: ['txt'] }] });
       if (!file) return;
-      const count = await importProxyList(file);
-      setNotice({ severity: 'success', text: `成功匯入 ${count} 個 Proxy` });
-    }, '匯入失敗');
+      const result = await importProxyList(file);
+      const parts = [t('proxy.imported', { count: result.added })];
+      if (result.duplicates > 0) parts.push(t('proxy.duplicates', { count: result.duplicates }));
+      if (result.invalid.length > 0) {
+        const [line, why] = result.invalid[0];
+        parts.push(t('proxy.invalid', { count: result.invalid.length, line, why }));
+      }
+      setNotice({ severity: result.invalid.length > 0 ? 'warning' : 'success', text: parts.join(t('proxy.separator')) });
+    }, t('proxy.importFailed'));
 
   const ask = (text: string, action: () => Promise<unknown>, failure: string) =>
     setConfirm({ text, action: () => run(action, failure) });
 
   const statItems: Array<[string, number | string, string?]> = [
-    ['總數', stats.total],
-    ['活躍', stats.active, 'success.main'],
-    ['失敗', stats.failed, 'warning.main'],
-    ['黑名單', stats.blacklisted, 'error.main'],
-    ['平均健康度', stats.avgHealth.toFixed(1)],
+    [t('proxy.stats.total'), stats.total],
+    [t('proxy.stats.active'), stats.active, 'success.main'],
+    [t('proxy.stats.failed'), stats.failed, 'warning.main'],
+    [t('proxy.stats.blacklisted'), stats.blacklisted, 'error.main'],
+    [t('proxy.stats.health'), stats.avgHealth.toFixed(1)],
   ];
 
   return (
@@ -167,23 +223,23 @@ export default function ProxySettings() {
 
       <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
         <Button variant="contained" startIcon={<ImportIcon fontSize="small" />} onClick={handleImport} disabled={loading}>
-          匯入 Proxy
+          {t('proxy.import')}
         </Button>
         <Button
           color="inherit"
           startIcon={<ResetIcon fontSize="small" />}
           disabled={loading || stats.failed === 0}
-          onClick={() => ask('確定要重置所有失敗的 Proxy？', () => resetFailedProxies(), '重置失敗')}
+          onClick={() => ask(t('proxy.resetConfirm'), () => resetFailedProxies(), t('proxy.resetFailed'))}
         >
-          重置失敗
+          {t('proxy.reset')}
         </Button>
         <Button
           color="error"
           startIcon={<ClearIcon fontSize="small" />}
           disabled={loading || proxies.length === 0}
-          onClick={() => ask(`確定要清空所有 ${proxies.length} 個 Proxy？此操作無法撤銷。`, () => clearAllProxies(), '清空失敗')}
+          onClick={() => ask(t('proxy.clearConfirm', { count: proxies.length }), () => clearAllProxies(), t('proxy.clearFailed'))}
         >
-          清空全部
+          {t('proxy.clear')}
         </Button>
       </Box>
 
@@ -192,20 +248,25 @@ export default function ProxySettings() {
       <LinearProgress sx={{ visibility: loading ? 'visible' : 'hidden' }} />
 
       {!loading && proxies.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-          尚無 Proxy。按「匯入 Proxy」從檔案載入。
-        </Typography>
+        <Box sx={{ py: 4, textAlign: 'center' }}>
+          <Typography variant="body2" color="text.secondary">
+            {t('proxy.empty')}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1, fontFamily: 'Consolas, monospace' }}>
+            host:port · host:port:user:password · socks5://user:password@host:port
+          </Typography>
+        </Box>
       ) : (
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'auto' }}>
           <Table stickyHeader>
             <TableHead>
               <TableRow>
-                <TableCell>地址</TableCell>
-                <TableCell>狀態</TableCell>
-                <TableCell sx={{ width: 140 }}>健康度</TableCell>
-                <TableCell align="right">成功 / 失敗</TableCell>
-                <TableCell align="right">平均延遲</TableCell>
-                <TableCell>最後使用</TableCell>
+                <TableCell>{t('proxy.column.address')}</TableCell>
+                <TableCell>{t('proxy.column.status')}</TableCell>
+                <TableCell sx={{ width: 140 }}>{t('proxy.column.health')}</TableCell>
+                <TableCell align="right">{t('proxy.column.requests')}</TableCell>
+                <TableCell align="right">{t('proxy.column.latency')}</TableCell>
+                <TableCell>{t('proxy.column.lastUsed')}</TableCell>
                 <TableCell sx={{ width: 36 }} />
               </TableRow>
             </TableHead>
@@ -215,10 +276,16 @@ export default function ProxySettings() {
                 return (
                   <TableRow key={proxy.id} hover>
                     <TableCell sx={{ fontFamily: 'Consolas, monospace', fontSize: '0.75rem' }}>
+                      {proxy.proxyType !== 'http' && (
+                        <Box component="span" sx={{ color: 'text.secondary', mr: 1 }}>
+                          {TYPE_LABEL[proxy.proxyType]}
+                        </Box>
+                      )}
+                      {proxy.username && `${proxy.username}@`}
                       {proxy.host}:{proxy.port}
                     </TableCell>
                     <TableCell>
-                      <Chip label={proxy.status} color={STATUS_COLOR[proxy.status]} variant="outlined" />
+                      <Chip label={t(`proxy.status.${proxy.status}`)} color={STATUS_COLOR[proxy.status]} variant="outlined" />
                     </TableCell>
                     <TableCell>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -238,12 +305,13 @@ export default function ProxySettings() {
                       </Box>
                     </TableCell>
                     <TableCell align="right">{proxy.avgLatencyMs.toFixed(0)} ms</TableCell>
-                    <TableCell sx={{ color: 'text.secondary' }}>{formatTime(proxy.lastUsed)}</TableCell>
+                    <TableCell sx={{ color: 'text.secondary' }}>{formatTime(proxy.lastUsed, i18n.language)}</TableCell>
                     <TableCell padding="none">
-                      <Tooltip title="移除">
+                      <Tooltip title={t('proxy.remove')}>
                         <IconButton
+                          aria-label={t('proxy.remove')}
                           disabled={loading}
-                          onClick={() => ask('確定要移除此 Proxy？', () => removeProxy(proxy.id), '移除失敗')}
+                          onClick={() => ask(t('proxy.removeConfirm'), () => removeProxy(proxy.id), t('proxy.removeFailed'))}
                         >
                           <RemoveIcon fontSize="small" />
                         </IconButton>
@@ -263,7 +331,7 @@ export default function ProxySettings() {
         </DialogContent>
         <DialogActions>
           <Button color="inherit" onClick={() => setConfirm(null)}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button
             variant="contained"
@@ -274,7 +342,7 @@ export default function ProxySettings() {
               action();
             }}
           >
-            確定
+            {t('proxy.confirm')}
           </Button>
         </DialogActions>
       </Dialog>

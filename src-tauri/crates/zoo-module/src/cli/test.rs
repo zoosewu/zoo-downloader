@@ -159,7 +159,7 @@ fn run_case(
     let hooks = Rc::new(TestHooks { trace: trace.clone(), mode, recorded_answers: Default::default(), replay_answers: RefCell::new(answers.into()) });
 
     let policy = Policy::new(&project.manifest.permissions.network.allow_domains, options.allow_loopback);
-    let outcome = Net::new(policy, Credentials::new(&credentials), transport, Some(trace.clone()))
+    let outcome = Net::new(policy, Credentials::new(&credentials), transport, Some(trace.clone()), None)
         .map_err(|message| ModuleError::Crashed { message })
         .and_then(|net| {
             let net = Rc::new(net);

@@ -3,7 +3,7 @@ import { Box, Tabs, Tab, IconButton, Tooltip } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useNavigation } from '../hooks/useNavigation';
 import { useTranslation } from 'react-i18next';
-import ProxySettings from '../components/ProxySettings';
+import NetworkSettings from '../components/NetworkSettings';
 import GeneralSettings from '../components/GeneralSettings';
 import AdvancedSettings from '../components/AdvancedSettings';
 import AboutSettings from '../components/AboutSettings';
@@ -59,7 +59,7 @@ export default function SettingsPage() {
           <Tabs value={currentTab} onChange={handleTabChange} sx={{ flex: 1, alignSelf: 'flex-end' }}>
             <Tab label={t('settings.general')} />
             <Tab label={t('settings.downloads')} />
-            <Tab label={t('settings.proxy')} />
+            <Tab label={t('settings.network')} />
             <Tab label={t('modules.title')} />
             <Tab label={t('settings.advanced')} />
             <Tab label={t('about.title')} />
@@ -76,7 +76,7 @@ export default function SettingsPage() {
       </TabPanel>
 
       <TabPanel value={currentTab} index={2}>
-        <ProxySettings />
+        <NetworkSettings />
       </TabPanel>
 
       <TabPanel value={currentTab} index={3}>

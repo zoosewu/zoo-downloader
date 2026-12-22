@@ -4,8 +4,9 @@
 //! spread across proxies. A failure pushes a proxy behind the healthy ones; a success
 //! restores it. Only `failure_limit` consecutive failures blacklist it (until `reset_failed`).
 //! With no usable proxy left, requests go direct if `fallback_direct` is on, else fail.
+//! HTTP and SOCKS5 proxies, with or without a user name and password.
 
-use crate::connection::{client_builder, ConnectionSource, Direct, Lease, Outcome};
+use crate::connection::{ConnectionSource, Direct, Lease, Network, Outcome};
 use crate::error::CoreError;
 use crate::store::JsonStore;
 use chrono::{DateTime, Utc};
@@ -24,6 +25,12 @@ pub struct ProxyInfo {
     pub host: String,
     pub port: u16,
     pub proxy_type: ProxyType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// Kept in the pool's file; never in `ProxyPool::list`, so never shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub password: Option<String>,
     pub status: ProxyStatus,
     pub avg_latency_ms: f64,
     pub successful_requests: u64,
@@ -40,6 +47,20 @@ pub struct ProxyInfo {
 #[serde(rename_all = "camelCase")]
 pub enum ProxyType {
     Http,
+    /// Names are resolved on this computer.
+    Socks5,
+    /// Names are resolved by the proxy.
+    Socks5h,
+}
+
+impl ProxyType {
+    fn scheme(self) -> &'static str {
+        match self {
+            Self::Http => "http",
+            Self::Socks5 => "socks5",
+            Self::Socks5h => "socks5h",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -59,6 +80,8 @@ impl ProxyInfo {
             host,
             port,
             proxy_type: ProxyType::Http,
+            username: None,
+            password: None,
             status: ProxyStatus::Unknown,
             avg_latency_ms: 0.0,
             successful_requests: 0,
@@ -81,27 +104,65 @@ impl ProxyInfo {
         success_rate * 0.7 + latency_score * 0.2 + if recent { 0.1 } else { 0.0 }
     }
 
-    fn url(&self) -> String {
-        format!("http://{}:{}", self.host, self.port)
+    /// The proxy URL for reqwest, with the user name and password (percent-encoded).
+    fn url(&self) -> Result<url::Url, String> {
+        let mut url = url::Url::parse(&format!("{}://{}:{}", self.proxy_type.scheme(), self.host, self.port))
+            .map_err(|e| format!("bad proxy address {}:{}: {e}", self.host, self.port))?;
+        if let Some(user) = &self.username {
+            url.set_username(user).map_err(|()| "bad proxy user name".to_string())?;
+            url.set_password(self.password.as_deref()).map_err(|()| "bad proxy password".to_string())?;
+        }
+        Ok(url)
+    }
+
+    /// The same proxy: one is not imported twice.
+    fn same(&self, other: &Self) -> bool {
+        self.proxy_type == other.proxy_type && self.host.eq_ignore_ascii_case(&other.host) && self.port == other.port && self.username == other.username
     }
 }
 
-/// Parse one `host:port` line; an `http://` prefix is allowed (only HTTP proxies are supported).
+const PROXY_FORMATS: &str = "expected host:port, host:port:user:password, or http:// socks5:// socks5h:// with an optional user:password@";
+
+/// Parse one proxy line: `host:port`, `host:port:user:password`, or a URL —
+/// `http://`, `socks5://`, `socks5h://`, optionally with `user:password@`.
 pub fn parse_proxy_line(line: &str) -> Result<ProxyInfo, String> {
     let trimmed = line.trim();
-    let addr = match trimmed.get(..7) {
-        Some(scheme) if scheme.eq_ignore_ascii_case("http://") => trimmed[7..].trim_end_matches('/'),
-        _ => trimmed,
+    let invalid = || format!("invalid format '{trimmed}', {PROXY_FORMATS}");
+    let (proxy_type, rest) = match trimmed.split_once("://") {
+        Some((scheme, rest)) => match scheme.to_ascii_lowercase().as_str() {
+            "http" => (ProxyType::Http, rest),
+            "socks5" => (ProxyType::Socks5, rest),
+            "socks5h" => (ProxyType::Socks5h, rest),
+            _ => return Err(format!("unsupported proxy type '{scheme}', {PROXY_FORMATS}")),
+        },
+        None => (ProxyType::Http, trimmed),
     };
-    let (host, port) = match addr.split(':').collect::<Vec<_>>()[..] {
-        [host, port] => (host.trim(), port.trim()),
-        _ => return Err(format!("invalid format '{line}', expected 'host:port' or 'http://host:port'")),
+    let rest = rest.trim_end_matches('/');
+    // `user:password@host:port`; the password may contain `@` and `:`, the host may not.
+    let (credentials, addr) = match rest.rsplit_once('@') {
+        Some((credentials, addr)) => (Some(credentials), addr),
+        None => (None, rest),
     };
+    let parts: Vec<&str> = addr.split(':').collect();
+    let (host, port, credentials) = match (&parts[..], credentials) {
+        ([host, port], credentials) => (host, port, credentials.map(|c| c.split_once(':').unwrap_or((c, "")))),
+        // The common list form without a scheme.
+        ([host, port, user, password], None) if !trimmed.contains("://") => (host, port, Some((*user, *password))),
+        _ => return Err(invalid()),
+    };
+    let host = host.trim();
     if host.is_empty() {
         return Err("empty host".into());
     }
-    let port = port.parse().map_err(|_| format!("invalid port number: {port}"))?;
-    Ok(ProxyInfo::new(host.to_string(), port))
+    let port = port.trim().parse().map_err(|_| format!("invalid port number: {port}"))?;
+    let decode = |s: &str| percent_encoding::percent_decode_str(s).decode_utf8_lossy().into_owned();
+    let mut proxy = ProxyInfo::new(host.to_string(), port);
+    proxy.proxy_type = proxy_type;
+    if let Some((user, password)) = credentials.filter(|(user, _)| !user.is_empty()) {
+        proxy.username = Some(decode(user));
+        proxy.password = Some(decode(password)).filter(|p| !p.is_empty());
+    }
+    Ok(proxy)
 }
 
 #[derive(Debug, Default, PartialEq, Serialize, TS)]
@@ -116,6 +177,8 @@ pub struct ImportResult {
 pub struct ProxyPool {
     state: Mutex<State>,
     store: JsonStore<Vec<ProxyInfo>>,
+    /// The local address connections to the proxies leave from.
+    network: Arc<Network>,
     direct: Direct,
     fallback_direct: AtomicBool,
     failure_limit: u32,
@@ -125,7 +188,9 @@ pub struct ProxyPool {
 
 struct State {
     proxies: Vec<ProxyInfo>,
+    /// Built for `generation` of the network.
     clients: HashMap<Uuid, reqwest::Client>,
+    generation: u64,
     cursor: usize,
 }
 
@@ -134,10 +199,12 @@ impl ProxyPool {
     pub fn open(path: impl Into<PathBuf>) -> Result<Self, CoreError> {
         let store = JsonStore::new(path);
         let proxies = store.load()?.unwrap_or_default();
+        let network = Arc::new(Network::default());
         Ok(Self {
-            state: Mutex::new(State { proxies, clients: HashMap::new(), cursor: 0 }),
+            state: Mutex::new(State { proxies, clients: HashMap::new(), generation: 0, cursor: 0 }),
             store,
-            direct: Direct::new()?,
+            direct: Direct::on(network.clone()),
+            network,
             fallback_direct: AtomicBool::new(true),
             failure_limit: 5,
             changes: tokio::sync::watch::Sender::new(0),
@@ -160,11 +227,18 @@ impl ProxyPool {
         self
     }
 
+    /// Connect from the address `network` says (also when falling back to direct).
+    pub fn on(mut self, network: Arc<Network>) -> Self {
+        self.direct = Direct::on(network.clone());
+        self.network = network;
+        self
+    }
+
     pub fn set_fallback_direct(&self, on: bool) {
         self.fallback_direct.store(on, Ordering::Relaxed);
     }
 
-    /// Add proxies from `host:port` (or `http://host:port`) lines; `#` comments and blank lines are ignored.
+    /// Add proxies from lines `parse_proxy_line` reads; `#` comments and blank lines are ignored.
     pub fn import(&self, text: &str) -> ImportResult {
         let mut result = ImportResult::default();
         let mut st = self.state.lock().unwrap();
@@ -174,7 +248,7 @@ impl ProxyPool {
                 continue;
             }
             match parse_proxy_line(line) {
-                Ok(p) if st.proxies.iter().any(|q| q.host == p.host && q.port == p.port) => result.duplicates += 1,
+                Ok(p) if st.proxies.iter().any(|q| q.same(&p)) => result.duplicates += 1,
                 Ok(p) => {
                     st.proxies.push(p);
                     result.added += 1;
@@ -186,8 +260,11 @@ impl ProxyPool {
         result
     }
 
+    /// The proxies as shown: without their passwords.
     pub fn list(&self) -> Vec<ProxyInfo> {
-        self.state.lock().unwrap().proxies.clone()
+        let mut proxies = self.state.lock().unwrap().proxies.clone();
+        proxies.iter_mut().for_each(|p| p.password = None);
+        proxies
     }
 
     pub fn remove(&self, id: Uuid) -> Result<(), CoreError> {
@@ -246,18 +323,28 @@ impl ProxyPool {
         Arc::new(OneProxy { pool: pool.clone(), id: Uuid::parse_str(id).ok() })
     }
 
-    /// The client for the proxy at `index`, made once.
-    fn client(st: &mut State, index: usize) -> Result<Lease, CoreError> {
+    /// The client for the proxy at `index`, made once per network change.
+    fn client(&self, st: &mut State, index: usize) -> Result<Lease, CoreError> {
+        let generation = self.network.generation();
+        if st.generation != generation {
+            st.clients.clear();
+            st.generation = generation;
+        }
         let proxy = &st.proxies[index];
-        let (id, url) = (proxy.id, proxy.url());
+        let id = proxy.id;
+        // Never the URL in messages: it can carry the password.
+        let shown = format!("{}:{}", proxy.host, proxy.port);
         let client = match st.clients.get(&id) {
             Some(c) => c.clone(),
             None => {
-                let proxy = reqwest::Proxy::all(&url).map_err(|e| CoreError::NoConnection(format!("bad proxy {url}: {e}")))?;
-                let client = client_builder()
+                let url = proxy.url().map_err(CoreError::NoConnection)?;
+                let proxy = reqwest::Proxy::all(url).map_err(|e| CoreError::NoConnection(format!("bad proxy {shown}: {e}")))?;
+                let client = self
+                    .network
+                    .builder()?
                     .proxy(proxy)
                     .build()
-                    .map_err(|e| CoreError::NoConnection(format!("cannot build client for {url}: {e}")))?;
+                    .map_err(|e| CoreError::NoConnection(format!("cannot build client for {shown}: {e}")))?;
                 st.clients.insert(id, client.clone());
                 client
             }
@@ -276,7 +363,7 @@ impl ConnectionSource for OneProxy {
         let mut st = self.pool.state.lock().unwrap();
         let index = st.proxies.iter().position(|p| Some(p.id) == self.id);
         let index = index.ok_or_else(|| CoreError::NoConnection("the proxy chosen for this site is no longer in the proxy list".into()))?;
-        ProxyPool::client(&mut st, index)
+        self.pool.client(&mut st, index)
     }
 
     fn report(&self, lease: &Lease, outcome: Outcome) {
@@ -307,7 +394,7 @@ impl ConnectionSource for ProxyPool {
 
         let index = candidates[st.cursor % candidates.len()];
         st.cursor = st.cursor.wrapping_add(1);
-        Self::client(&mut st, index)
+        self.client(&mut st, index)
     }
 
     fn report(&self, lease: &Lease, outcome: Outcome) {
@@ -377,9 +464,50 @@ mod tests {
             let p = parse_proxy_line(line).unwrap();
             assert_eq!((p.host.as_str(), p.port), ("1.2.3.4", 8080), "{line}");
         }
-        for bad in ["invalid", "host:notaport", ":8080", "host:port:extra", "socks5://1.2.3.4:1080", "https://1.2.3.4:443"] {
+        for bad in ["invalid", "host:notaport", ":8080", "host:port:extra", "socks4://1.2.3.4:1080", "https://1.2.3.4:443", "socks5://h:1:u:p"] {
             assert!(parse_proxy_line(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn parses_socks_and_credentials() {
+        let p = parse_proxy_line("socks5h://me:p%40ss:w@rd@10.0.0.1:1080").unwrap();
+        assert_eq!((p.proxy_type, p.host.as_str(), p.port), (ProxyType::Socks5h, "10.0.0.1", 1080));
+        assert_eq!((p.username.as_deref(), p.password.as_deref()), (Some("me"), Some("p@ss:w@rd")));
+        let p = parse_proxy_line("SOCKS5://1.2.3.4:1080").unwrap();
+        assert_eq!((p.proxy_type, p.username), (ProxyType::Socks5, None));
+        let p = parse_proxy_line("proxy.example:3128:user:secret").unwrap();
+        assert_eq!((p.proxy_type, p.username.as_deref(), p.password.as_deref()), (ProxyType::Http, Some("user"), Some("secret")));
+        // The URL reqwest gets encodes them back.
+        let url = parse_proxy_line("http://a b:c/d@h:1").unwrap().url().unwrap();
+        assert_eq!(url.as_str(), "http://a%20b:c%2Fd@h:1/");
+    }
+
+    #[test]
+    fn passwords_are_kept_but_never_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = pool(&dir);
+        p.import("socks5://u:secret@h:1\nsocks5://other:x@h:1\nsocks5://u:changed@h:1");
+        assert_eq!(p.list().len(), 2, "the same user on the same proxy is a duplicate");
+        assert!(p.list().iter().all(|q| q.password.is_none()));
+        assert!(!serde_json::to_string(&p.list()).unwrap().contains("secret"));
+        let reopened = pool(&dir);
+        assert_eq!(reopened.state.lock().unwrap().proxies[0].password.as_deref(), Some("secret"));
+    }
+
+    #[test]
+    fn a_missing_adapter_fails_requests_instead_of_using_another() {
+        use crate::connection::Bind;
+        let dir = tempfile::tempdir().unwrap();
+        let network = Arc::new(Network::default());
+        let p = pool(&dir).on(network.clone());
+        p.import("h:1");
+        assert!(p.acquire().is_ok());
+        assert!(network.set(Bind::Missing("Wi-Fi".into())));
+        assert!(matches!(p.acquire(), Err(CoreError::NoConnection(m)) if m.contains("Wi-Fi")));
+        assert!(network.set(Bind::Address("127.0.0.1".parse().unwrap())));
+        assert!(p.acquire().is_ok());
+        assert!(!network.set(Bind::Address("127.0.0.1".parse().unwrap())), "no change");
     }
 
     #[test]

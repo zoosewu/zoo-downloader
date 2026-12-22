@@ -317,11 +317,14 @@ pub struct Net {
 }
 
 impl Net {
+    /// `local_address`: the network adapter's address requests leave from (the user's choice
+    /// in the app); `None` lets the system pick.
     pub fn new(
         policy: Policy,
         credentials: Credentials,
         transport: Transport,
         trace: Option<Rc<Trace>>,
+        local_address: Option<std::net::IpAddr>,
     ) -> Result<Self, String> {
         let policy = Arc::new(policy);
         let jar = Arc::new(Jar::default());
@@ -337,6 +340,7 @@ impl Net {
             .dns_resolver(Arc::new(PolicyResolver(policy.clone())))
             .connect_timeout(Duration::from_secs(15))
             .user_agent(USER_AGENT)
+            .local_address(local_address)
             .build()
             .map_err(|e| format!("cannot build HTTP client: {e}"))?;
         Ok(Self { client, policy, jar, credentials, transport, trace })

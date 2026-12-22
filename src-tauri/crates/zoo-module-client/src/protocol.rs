@@ -48,18 +48,21 @@ impl std::fmt::Debug for Secret {
     }
 }
 
-/// Resource limits for one `resolve` call.
+/// Resource limits for one `resolve` call, and where its requests leave from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Limits {
     pub heap_mb: u32,
     /// Wall-clock budget for the call.
     pub timeout_ms: u64,
+    /// The local address of the network adapter the user chose; `None`: the system's choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_address: Option<std::net::IpAddr>,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { heap_mb: 128, timeout_ms: 30_000 }
+        Self { heap_mb: 128, timeout_ms: 30_000, local_address: None }
     }
 }
 

@@ -150,7 +150,6 @@
   },
   "settings": {
     "general": "一般",
-    "proxy": "プロキシ",
     "advanced": "詳細",
     "downloadPath": "ダウンロードパス",
     "selectPath": "フォルダを選択",
@@ -273,7 +272,8 @@
       "more": "{{site}} のオプション",
       "editAction": "編集",
       "deleteAction": "削除"
-    }
+    },
+    "network": "ネットワーク"
   },
   "modules": {
     "needsNewerApp": "{{version}} には新しい Zoo Downloader が必要",
@@ -344,8 +344,48 @@
     "mode": {
       "label": "プロキシ経由でダウンロード",
       "off": "使わない",
-      "fallback": "使う（すべて使えないときは直接接続）",
-      "only": "プロキシのみ"
+      "fallback": "使う。すべて使えないときは直接接続",
+      "only": "プロキシ経由のみ",
+      "onlyHint": "プロキシがすべて使えないときはダウンロードが失敗し、直接接続しません（キルスイッチ）。"
+    },
+    "stats": {
+      "total": "合計",
+      "active": "有効",
+      "failed": "失敗",
+      "blacklisted": "ブラックリスト",
+      "health": "平均ヘルス"
+    },
+    "import": "プロキシをインポート",
+    "reset": "失敗をリセット",
+    "clear": "すべて削除",
+    "remove": "削除",
+    "confirm": "OK",
+    "resetConfirm": "失敗したプロキシをすべてリセットしますか？",
+    "clearConfirm": "{{count}} 個のプロキシをすべて削除しますか？元に戻せません。",
+    "removeConfirm": "このプロキシを削除しますか？",
+    "importFailed": "インポートに失敗しました",
+    "resetFailed": "リセットに失敗しました",
+    "clearFailed": "削除に失敗しました",
+    "removeFailed": "削除に失敗しました",
+    "imported": "{{count}} 個をインポート",
+    "duplicates": "{{count}} 個は重複",
+    "invalid": "{{count}} 行を読めませんでした（{{line}} 行目：{{why}}）",
+    "separator": "、",
+    "empty": "プロキシはまだありません。1 行に 1 つ書いたテキストファイルをインポートしてください：",
+    "column": {
+      "address": "アドレス",
+      "status": "状態",
+      "health": "ヘルス",
+      "requests": "成功 / 失敗",
+      "latency": "平均遅延",
+      "lastUsed": "最終使用"
+    },
+    "status": {
+      "unknown": "不明",
+      "verifying": "確認中",
+      "active": "有効",
+      "failed": "失敗",
+      "blacklisted": "ブラックリスト"
     }
   },
   "headers": {
@@ -526,5 +566,17 @@
     "title": "ダウンロードがすべて完了しました",
     "countdown": "{{seconds}} 秒後に{{action}}",
     "runNow": "今すぐ実行"
+  },
+  "network": {
+    "adapter": {
+      "title": "アダプター",
+      "label": "ダウンロードに使うネットワークアダプター",
+      "auto": "自動（システムが決定）",
+      "gone": "{{name}}（現在ありません）",
+      "strict": "このアダプターがないときはダウンロードが失敗し、別のアダプターは使いません。サイトモジュールの接続もこのアダプターを使います。"
+    },
+    "proxy": {
+      "title": "プロキシ"
+    }
   }
 }

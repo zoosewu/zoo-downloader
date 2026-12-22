@@ -67,7 +67,7 @@ enum Cmd {
     Segments(TaskId, Reply<SegmentMap>),
     UpdateConfig(Config),
     SetConnection(Arc<dyn ConnectionSource>),
-    SetProxyPool(Arc<ProxyPool>),
+    SetSources(Arc<dyn ConnectionSource>, Arc<ProxyPool>),
     Shutdown(oneshot::Sender<()>),
 }
 
@@ -216,9 +216,10 @@ impl DownloadManager {
     pub fn set_connection_source(&self, conn: Arc<dyn ConnectionSource>) {
         let _ = self.tx.send(Cmd::SetConnection(conn));
     }
-    /// The pool that site settings may send downloads through, whatever the default source is.
-    pub fn set_proxy_pool(&self, pool: Arc<ProxyPool>) {
-        let _ = self.tx.send(Cmd::SetProxyPool(pool));
+    /// What site settings may send downloads through instead of the default source: straight
+    /// to the site, or the proxy pool.
+    pub fn set_sources(&self, direct: Arc<dyn ConnectionSource>, pool: Arc<ProxyPool>) {
+        let _ = self.tx.send(Cmd::SetSources(direct, pool));
     }
     /// Stop all transfers, keeping their progress and state for the next start.
     pub async fn shutdown(&self) {
@@ -424,7 +425,10 @@ impl Actor {
                 self.pump();
             }
             Cmd::SetConnection(conn) => self.conn = conn,
-            Cmd::SetProxyPool(pool) => self.pool = Some(pool),
+            Cmd::SetSources(direct, pool) => {
+                self.direct = direct;
+                self.pool = Some(pool);
+            }
             Cmd::Shutdown(_) => unreachable!("handled in run"),
         }
         self.save();
