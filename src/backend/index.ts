@@ -33,9 +33,13 @@ import type { DeepLinkRequest } from './bindings/DeepLinkRequest';
 import type { WhenDone } from './bindings/WhenDone';
 import type { AwayStatus } from './bindings/AwayStatus';
 import type { WhenDoneStatus } from './bindings/WhenDoneStatus';
+import type { ImportPreview } from './bindings/ImportPreview';
+import type { Imported } from './bindings/Imported';
 
 export type { AppSettings } from './bindings/AppSettings';
 export type { AddItem } from './bindings/AddItem';
+export type { ImportPreview } from './bindings/ImportPreview';
+export type { Imported } from './bindings/Imported';
 export type { CaptchaChallenge } from './bindings/CaptchaChallenge';
 export type { CaptchaEvent } from './bindings/CaptchaEvent';
 export type { CaptchaRequest } from './bindings/CaptchaRequest';
@@ -166,6 +170,8 @@ export const backend = {
     remove: (id: TaskId, deleteFile = false, permanent = false) => call<null>('downloads_remove', { id, deleteFile, permanent }),
     /** Remove finished downloads whose file is gone; resolves to their ids. */
     removeMissing: () => call<TaskId[]>('downloads_remove_missing'),
+    /** Save downloads (all when `ids` is empty) to a list file: links only for `.txt`, else JSON. */
+    export: (ids: TaskId[], path: string) => call<number>('downloads_export', { ids, path }),
     /** Open a finished download with its default app. */
     openFile: (id: TaskId) => call<null>('downloads_open_file', { id }),
     /** Show a finished download in its folder. */
@@ -181,7 +187,9 @@ export const backend = {
     get: () => call<AppSettings>('settings_get'),
     update: (settings: AppSettings) => call<AppSettings>('settings_update', { settings }),
     export: (path: string) => call<null>('settings_export', { path }),
-    import: (path: string) => call<AppSettings>('settings_import', { path }),
+    /** What importing the file would change; changes nothing. */
+    importPreview: (path: string) => call<ImportPreview>('settings_import_preview', { path }),
+    import: (path: string) => call<Imported>('settings_import', { path }),
     reset: () => call<AppSettings>('settings_reset'),
   },
   proxies: {

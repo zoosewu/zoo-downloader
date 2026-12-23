@@ -129,7 +129,10 @@
       "deleteAction": "Delete",
       "speedLimit": "Speed limit…",
       "deleteConfirmPermanent": "Delete {{count}} downloaded files for good and remove these downloads?",
-      "refreshLink": "Get a new link"
+      "refreshLink": "Get a new link",
+      "export": "Export list…",
+      "exportJson": "Zoo Downloader list (JSON)",
+      "exportText": "Links only (txt)"
     },
     "limit": "Limit {{speed}}",
     "speedLimitEach": "Speed limit for each",
@@ -227,8 +230,8 @@
       "start": "Download at once",
       "help": "Each site module can download at once or open the add window on its own (Site modules → Installed)."
     },
-    "fileHelp": "Save the settings as a JSON file, or load them from one.",
-    "resetHelp": "Categories, modules and proxies are kept.",
+    "fileHelp": "Save options, categories, site settings, proxies and module sources to one file (proxy passwords included, site accounts not), or load them from one.",
+    "resetHelp": "Categories, site settings, modules and proxies are kept.",
     "reset": "Restore",
     "notify": {
       "off": "Off",
@@ -273,7 +276,21 @@
       "editAction": "Edit",
       "deleteAction": "Delete"
     },
-    "network": "Network"
+    "network": "Network",
+    "importTitle": "Import settings",
+    "importChanges": "Importing changes:",
+    "importNothing": "The file's settings are the same as the current ones.",
+    "importReplaced": "replaced by the file's {{count}}",
+    "importAdded": "{{count}} added",
+    "importSourcesFailed": "Settings imported, but these module sources could not be added: {{sources}}",
+    "importItems": {
+      "options": "Options",
+      "categories": "Categories",
+      "sites": "Site settings",
+      "proxies": "Proxies",
+      "sources": "Module sources"
+    },
+    "importOptionsCount": "{{count}} option(s)"
   },
   "proxy": {
     "mode": {
@@ -487,7 +504,8 @@
       "empty": "Enter a folder",
       "notAbsolute": "Enter a full path, such as D:\\Downloads",
       "invalidChars": "A path cannot contain < > : \" | ? *"
-    }
+    },
+    "linkLists": "Link lists"
   },
   "update": {
     "available": "Version {{version}} is available",

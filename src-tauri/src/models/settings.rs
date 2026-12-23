@@ -171,6 +171,18 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// Default options; the user's lists (categories, site settings) and the update checks stay.
+    pub fn reset(&self) -> Self {
+        Self {
+            categories: self.categories.clone(),
+            site_settings: self.site_settings.clone(),
+            update_last_check: self.update_last_check.clone(),
+            update_latest: self.update_latest.clone(),
+            update_skipped: self.update_skipped.clone(),
+            ..Self::default()
+        }
+    }
+
     /// The download engine's slice of the settings.
     pub fn engine_config(&self) -> zoo_core::Config {
         zoo_core::Config {
@@ -231,6 +243,16 @@ mod tests {
         json.as_object_mut().unwrap().remove("proxyFallbackDirect");
         let loaded: AppSettings = serde_json::from_value(json).unwrap();
         assert!(loaded.proxy_fallback_direct);
+    }
+
+    #[test]
+    fn reset_keeps_the_users_lists() {
+        let category: zoo_core::Category =
+            serde_json::from_value(serde_json::json!({ "id": "a", "name": "A", "match": "any", "rules": [] })).unwrap();
+        let s = AppSettings { thread_count: 2, categories: vec![category], ..AppSettings::default() };
+        let reset = s.reset();
+        assert_eq!(reset.thread_count, AppSettings::default().thread_count);
+        assert_eq!(reset.categories, s.categories);
     }
 
     #[test]

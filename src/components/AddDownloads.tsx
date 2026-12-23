@@ -33,7 +33,7 @@ import {
   ChevronRight as CollapsedIcon,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/plugin-dialog';
+import { chooseLinkList } from './ImportListButton';
 import { categoryFolder } from '../utils/categories';
 import { backend, type AddItem, type InstalledInfo, type StartMode } from '../backend';
 import { useCategories } from '../hooks/useCategories';
@@ -71,6 +71,8 @@ interface Row {
   selected: boolean;
   /** What the user answered its module while it listed the link (an extraction code). */
   answers: Record<string, string>;
+  /** From an imported list; the note for all is used when it has none. */
+  note: string | null;
 }
 
 /** A shared folder whose files are rows of their own. */
@@ -211,14 +213,15 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
           filename: i.filename ?? '',
           filenameEdited: !!i.filename,
           module: null,
-          tags: [],
-          tagsEdited: false,
+          tags: i.tags ?? [],
+          tagsEdited: !!i.tags,
           error: null,
           listing: false,
-          folder: null,
+          folder: i.folder ?? null,
           size: null,
           selected: true,
           answers: {},
+          note: i.note ?? null,
         });
       }
       setRows((all) => [...all, ...added]);
@@ -261,7 +264,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
   };
 
   const importFile = async () => {
-    const file = await open({ multiple: false, filters: [{ name: 'Text', extensions: ['txt'] }] });
+    const file = await chooseLinkList(t('addWindow.linkLists'));
     // The backend reads the file and hands the links back through `take`.
     if (file) await backend.addWindow.import(file).catch((e) => setMessage(e.message));
   };
@@ -293,7 +296,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
           tags: row.tagsEdited ? row.tags : null,
           folder: keepFolders ? row.folder : null,
           answers: row.answers,
-          note,
+          note: row.note || note,
           pageUrl: row.pageUrl,
         });
         setRows((all) => all.filter((r) => r.key !== row.key));
@@ -452,9 +455,14 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
                                 ? [row.folder, row.size === null ? null : formatBytes(row.size)].filter(Boolean).join(' · ')
                                 : row.listing
                                   ? t('addWindow.readingShare')
-                                  : `${hostOf(row.url)} · ${
-                                      row.module ? t('modules.match.resolvedBy', { name: row.module.name }) : t('downloads.details.directDownload')
-                                    }`)}
+                                  : [
+                                      hostOf(row.url),
+                                      row.module ? t('modules.match.resolvedBy', { name: row.module.name }) : t('downloads.details.directDownload'),
+                                      // From an imported list.
+                                      row.folder,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · '))}
                           </Typography>
                         </Box>
                       </Box>

@@ -260,6 +260,24 @@ impl ProxyPool {
         result
     }
 
+    /// Every proxy as a line `import` reads back, passwords included (for the settings file).
+    pub fn export(&self) -> Vec<String> {
+        let st = self.state.lock().unwrap();
+        st.proxies.iter().filter_map(|p| p.url().ok()).map(|u| u.as_str().trim_end_matches('/').to_string()).collect()
+    }
+
+    /// How many of `lines` `import` would add.
+    pub fn count_new(&self, lines: &[String]) -> usize {
+        let st = self.state.lock().unwrap();
+        let mut seen: Vec<ProxyInfo> = Vec::new();
+        for p in lines.iter().filter_map(|l| parse_proxy_line(l).ok()) {
+            if !st.proxies.iter().chain(&seen).any(|q| q.same(&p)) {
+                seen.push(p);
+            }
+        }
+        seen.len()
+    }
+
     /// The proxies as shown: without their passwords.
     pub fn list(&self) -> Vec<ProxyInfo> {
         let mut proxies = self.state.lock().unwrap().proxies.clone();
@@ -493,6 +511,24 @@ mod tests {
         assert!(!serde_json::to_string(&p.list()).unwrap().contains("secret"));
         let reopened = pool(&dir);
         assert_eq!(reopened.state.lock().unwrap().proxies[0].password.as_deref(), Some("secret"));
+    }
+
+    #[test]
+    fn exported_proxies_import_as_the_same_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = pool(&dir);
+        p.import("h:8080\nsocks5h://me:p%40ss:w@s.example:1080");
+        let lines = p.export();
+        assert_eq!(lines[0], "http://h:8080");
+        assert_eq!(p.count_new(&lines), 0);
+
+        let other = tempfile::tempdir().unwrap();
+        let q = pool(&other);
+        assert_eq!(q.count_new(&lines), 2);
+        q.import(&lines.join("\n"));
+        let st = q.state.lock().unwrap();
+        assert_eq!(st.proxies[1].proxy_type, ProxyType::Socks5h);
+        assert_eq!((st.proxies[1].username.as_deref(), st.proxies[1].password.as_deref()), (Some("me"), Some("p@ss:w")));
     }
 
     #[test]

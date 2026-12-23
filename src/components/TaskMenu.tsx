@@ -15,6 +15,7 @@ import {
 import { ChevronRight as SubmenuIcon } from '@mui/icons-material';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
+import { save } from '@tauri-apps/plugin-dialog';
 import { backend, type Task, type TaskId } from '../backend';
 import { tasksByIdAtom, upsertTaskAtom } from '../stores/downloadStore';
 import { useCategories } from '../hooks/useCategories';
@@ -97,6 +98,18 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
   const limit = limits.size === 1 ? [...limits][0] : null;
   const awaySupported = useAway()?.supported ?? false;
 
+  const exportList = async () => {
+    onClose();
+    const path = await save({
+      defaultPath: 'downloads.json',
+      filters: [
+        { name: t('downloads.menu.exportJson'), extensions: ['json'] },
+        { name: t('downloads.menu.exportText'), extensions: ['txt'] },
+      ],
+    });
+    if (path) await backend.downloads.export(tasks.map((task) => task.id), path);
+  };
+
   const item = (label: string, onClick: () => void) => (
     <MenuItem key={label} onClick={onClick}>
       {label}
@@ -125,6 +138,7 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
           onClose();
           backend.clipboard.copy(tasks.map((task) => task.url).join('\n')).catch(fail);
         })}
+        {item(t('downloads.menu.export'), () => exportList().catch(fail))}
         {item(t('downloads.menu.speedLimit'), () => setLimiting(true))}
         {categories.length > 0 && (
           <MenuItem onClick={(e) => setCategoriesAt(e.currentTarget)}>

@@ -129,7 +129,10 @@
       "deleteAction": "刪除",
       "speedLimit": "速度限制…",
       "deleteConfirmPermanent": "永久刪除 {{count}} 個已下載的檔案，並移除這些下載？",
-      "refreshLink": "重新取得下載連結"
+      "refreshLink": "重新取得下載連結",
+      "export": "匯出清單…",
+      "exportJson": "Zoo Downloader 清單 (JSON)",
+      "exportText": "只有連結 (txt)"
     },
     "limit": "上限 {{speed}}",
     "speedLimitEach": "各自的速度限制",
@@ -227,8 +230,8 @@
       "start": "直接下載",
       "help": "網站模組可以各自決定直接下載或開啟新增視窗（網站模組 → 已安裝）。"
     },
-    "fileHelp": "把設定存成 JSON 檔，或從檔案載入。",
-    "resetHelp": "分類、模組與代理清單不受影響。",
+    "fileHelp": "選項、分類、網站設定、代理與模組來源存成一個檔案（含代理密碼，不含網站帳號），或從檔案載入。",
+    "resetHelp": "分類、網站設定、模組與代理清單不受影響。",
     "reset": "重設",
     "notify": {
       "off": "關閉",
@@ -273,7 +276,21 @@
       "editAction": "編輯",
       "deleteAction": "刪除"
     },
-    "network": "網路"
+    "network": "網路",
+    "importTitle": "匯入設定",
+    "importChanges": "匯入後會改變：",
+    "importNothing": "檔案裡的設定和目前相同。",
+    "importOptionsCount": "{{count}} 項",
+    "importReplaced": "換成檔案裡的 {{count}} 個",
+    "importAdded": "加入 {{count}} 個",
+    "importSourcesFailed": "設定已匯入，但無法加入這些模組來源：{{sources}}",
+    "importItems": {
+      "options": "選項",
+      "categories": "分類",
+      "sites": "網站設定",
+      "proxies": "代理",
+      "sources": "模組來源"
+    }
   },
   "proxy": {
     "mode": {
@@ -487,7 +504,8 @@
       "empty": "請輸入存放位置",
       "notAbsolute": "請輸入完整路徑，例如 D:\\Downloads",
       "invalidChars": "路徑不能包含 < > : \" | ? *"
-    }
+    },
+    "linkLists": "連結清單"
   },
   "update": {
     "available": "有新版本 {{version}}",

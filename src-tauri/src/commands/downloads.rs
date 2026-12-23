@@ -273,6 +273,30 @@ pub async fn downloads_refresh_link(
         .map_err(|e| CommandError::new("io", format!("cannot open the page: {e}")))
 }
 
+/// Save the downloads `ids` (all of them when empty), in list order, to `path`: one link per
+/// line for a `.txt` file, else the app's JSON list (`download_list`). Returns how many.
+#[tauri::command]
+pub async fn downloads_export(
+    ids: Vec<String>,
+    path: String,
+    downloads: State<'_, Downloads>,
+    settings: State<'_, SettingsState>,
+) -> CmdResult<usize> {
+    let wanted = ids.iter().map(|id| task_id(id)).collect::<CmdResult<Vec<_>>>()?;
+    let mut tasks = downloads.manager.list().await?;
+    if !wanted.is_empty() {
+        tasks.retain(|t| wanted.contains(&t.id));
+    }
+    tasks.sort_by(|a, b| a.order.total_cmp(&b.order));
+    let text = if Path::new(&path).extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")) {
+        crate::download_list::to_text(&tasks)
+    } else {
+        crate::download_list::to_json(&tasks, &settings.settings.lock().await.categories)
+    };
+    std::fs::write(&path, text).map_err(|e| CommandError::new("io", format!("cannot write {path}: {e}")))?;
+    Ok(tasks.len())
+}
+
 /// Remove finished downloads whose file is gone (moved or deleted outside the app); never
 /// touches a file. Returns the removed ids.
 #[tauri::command]

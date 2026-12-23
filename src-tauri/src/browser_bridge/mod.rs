@@ -134,7 +134,7 @@ async fn handle(app: &AppHandle, request: Request) -> Response {
             let at_once = if ask { None } else { urls::starts_at_once(&url, &app.state::<SiteModules>(), &settings).await };
             let Some(file) = at_once else {
                 // The user checks it first, with the browser's headers kept.
-                return match add_window::open(app, vec![AddItem { url, filename, headers, page_url }]).await {
+                return match add_window::open(app, vec![AddItem { filename, headers, page_url, ..AddItem::url(url) }]).await {
                     Ok(()) => Response::ok(None),
                     Err(e) => error_response(e),
                 };

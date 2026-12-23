@@ -11,4 +11,16 @@ headers: Array<[string, string]>,
 /**
  * The page the browser extension found the link on.
  */
-pageUrl: string | null, };
+pageUrl: string | null, 
+/**
+ * From an imported list: folders inside the save folder (`a/b`).
+ */
+folder?: string, 
+/**
+ * From an imported list.
+ */
+note?: string, 
+/**
+ * From an imported list: category ids, the user's choice; none lets the rules decide.
+ */
+tags?: Array<string>, };

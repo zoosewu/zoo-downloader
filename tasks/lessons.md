@@ -102,3 +102,11 @@
   - 動到依賴、工具鏈或平台相關程式後，推送前用 Docker（`rust:1-bookworm`，乾淨 clone）跑一次 Linux 的 `pnpm tauri build`；macOS 至少讀過新增 crate 的 `[features]` 與 `compile_error!`。
   - 本機與 CI 的 Rust 版本可能不同；CI 失敗先比對版本。
   - 公開的 Actions API 拿不到 log；未登入時用 check-runs 的 annotations，或在本機重現。
+
+## 自動測試按到會開系統對話框的按鈕（2026-12-23）
+
+- 錯誤：以為改寫 `window.__TAURI_INTERNALS__.invoke` 就能攔下 `plugin:dialog|open`，沒確認就按「匯入設定」，結果開出真正的「開啟」對話框。該屬性是唯讀的，賦值靜默失敗。
+- 規則：
+  - 會開系統對話框的按鈕，先證明攔截有效（用不存在的命令名稱試，失敗也無害），才按。
+  - 攔截用 CDP `Fetch.enable` 攔 `*ipc.localhost/plugin%3Adialog*`，回 `Tauri-Response: ok`、JSON 路徑與 CORS 標頭（含 OPTIONS 預檢）；腳本在 scratchpad 的 `cdp/dlg.mjs`。
+  - 萬一開了：用 `EnumWindows` 找 app 行程的 `#32770` 視窗，送 `WM_CLOSE`（等同取消），不要截整個桌面。

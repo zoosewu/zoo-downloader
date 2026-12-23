@@ -88,6 +88,13 @@
 - 匯入：txt（既有）、上面的 JSON、IDM `.ef2`。都進新增視窗。
 - 不做：搬移未完成的下載到別台電腦。
 
+實作（2026-12-23）：
+- 設定檔（shell `settings_file.rs`）：`{ format, version: 1, settings, proxies, moduleSources }`。`settings` 是 `AppSettings` 去掉這台電腦自己的項目（`updateLastCheck`／`updateLatest`／`updateSkipped`／`networkAdapter`，匯入時保留目前值）；檔案沒有的選項（舊版寫的）保留目前值；舊版直接存 `AppSettings` 的檔案也能匯入。代理以 `import` 讀得回來的網址一行一個，**含密碼**（搬設定要能直接用；設定頁說明有寫）。模組來源只有社群來源，不含官方（隨 app）與本機資料夾（這台電腦的路徑）。網站帳號在系統 keyring，本來就不在設定裡。
+- 匯入：`settings_import_preview` 先算出會改變的選項數、分類與網站設定是否被換掉（換成幾個）、會加入幾個代理、哪些模組來源；使用者確認後 `settings_import` 才寫入。代理與模組來源是加入（已有的略過），不會刪除現有的；加不進的模組來源（離線等）列在結果裡。
+- 下載清單（shell `download_list.rs`）：右鍵「匯出清單…」匯出選取的下載（全部就先 Ctrl+A），存檔對話框選 JSON 或 txt（只有連結）。JSON `{ format: "zoo-downloader-downloads", version: 1, downloads }`，每筆有網址、使用者自訂的檔名（伺服器或模組給的名字不釘住）、分享資料夾內的相對資料夾、備註、分類**名稱**（id 每台電腦不同，匯入時依名稱對應，對不到就交給規則）、來源網頁、headers（去掉 Cookie、Authorization、Proxy-Authorization）。不匯出絕對路徑：匯入後存在新增視窗選的資料夾。
+- 匯入清單：新增視窗與工具列的「匯入清單」接受 txt、JSON、`.ef2`，依內容判斷。`.ef2`（IDM 匯出）：找不到官方格式說明，依常見檔案解析：`<` 與 `>` 之間一筆，第一行網址，之後 `referer:`、`User-Agent:`、`cookie:`、`filename:`；有 `postdata:` 的略過（我們只送 GET）。
+- 順便修正：「重設」說分類會保留，實際卻清空；改為保留分類、網站設定與更新檢查狀態（`AppSettings::reset`）。
+
 ## E. 本機 API
 
 - named pipe 協定 v2（`browser_bridge`，同一使用者才能連）：新增 `list`、`pause`、`resume`、`remove`（`deleteFile`）、`events`（持續回傳）。

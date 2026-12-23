@@ -129,7 +129,10 @@
       "deleteAction": "削除",
       "speedLimit": "速度制限…",
       "deleteConfirmPermanent": "ダウンロードした {{count}} 個のファイルを完全に削除し、これらのダウンロードを削除しますか？",
-      "refreshLink": "ダウンロードリンクを再取得"
+      "refreshLink": "ダウンロードリンクを再取得",
+      "export": "リストをエクスポート…",
+      "exportJson": "Zoo Downloader リスト (JSON)",
+      "exportText": "リンクのみ (txt)"
     },
     "limit": "上限 {{speed}}",
     "speedLimitEach": "それぞれの速度制限",
@@ -227,8 +230,8 @@
       "start": "すぐにダウンロード",
       "help": "サイトモジュールごとに、すぐにダウンロードするか追加ウィンドウを開くかを設定できます（サイトモジュール → インストール済み）。"
     },
-    "fileHelp": "設定を JSON ファイルに保存、またはファイルから読み込みます。",
-    "resetHelp": "カテゴリ、モジュール、プロキシはそのままです。",
+    "fileHelp": "オプション、カテゴリ、サイト設定、プロキシ、モジュールソースを 1 つのファイルに保存（プロキシのパスワードを含み、サイトのアカウントは含みません）、またはファイルから読み込みます。",
+    "resetHelp": "カテゴリ、サイト設定、モジュール、プロキシはそのままです。",
     "reset": "戻す",
     "notify": {
       "off": "オフ",
@@ -273,7 +276,21 @@
       "editAction": "編集",
       "deleteAction": "削除"
     },
-    "network": "ネットワーク"
+    "network": "ネットワーク",
+    "importTitle": "設定のインポート",
+    "importChanges": "インポートで変わるもの：",
+    "importNothing": "ファイルの設定は現在と同じです。",
+    "importOptionsCount": "{{count}} 項目",
+    "importReplaced": "ファイルの {{count}} 件に置き換え",
+    "importAdded": "{{count}} 件を追加",
+    "importSourcesFailed": "設定をインポートしましたが、次のモジュールソースを追加できませんでした：{{sources}}",
+    "importItems": {
+      "options": "オプション",
+      "categories": "カテゴリ",
+      "sites": "サイト設定",
+      "proxies": "プロキシ",
+      "sources": "モジュールソース"
+    }
   },
   "modules": {
     "needsNewerApp": "{{version}} には新しい Zoo Downloader が必要",
@@ -487,7 +504,8 @@
       "empty": "保存先を入力してください",
       "notAbsolute": "D:\\Downloads のような完全なパスを入力してください",
       "invalidChars": "パスに < > : \" | ? * は使えません"
-    }
+    },
+    "linkLists": "リンクリスト"
   },
   "update": {
     "available": "新しいバージョン {{version}} があります",

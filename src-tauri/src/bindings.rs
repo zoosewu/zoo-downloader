@@ -13,8 +13,10 @@ fn committed_dir() -> PathBuf {
 fn export(dir: &Path) {
     // serde writes u64 as a JSON number, not a BigInt.
     let cfg = Config::new().with_large_int("number").with_out_dir(dir);
-    let all: [fn(&Config) -> Result<(), ts_rs::ExportError>; 33] = [
+    let all: [fn(&Config) -> Result<(), ts_rs::ExportError>; 35] = [
         crate::network::Adapter::export_all,
+        crate::settings_file::ImportPreview::export_all,
+        crate::settings_file::Imported::export_all,
         zoo_core::Task::export_all,
         zoo_core::Event::export_all,
         zoo_core::StartMode::export_all,

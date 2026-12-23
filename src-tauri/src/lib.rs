@@ -6,11 +6,13 @@ mod browser_bridge;
 mod clipboard_watch;
 mod commands;
 mod deep_link;
+mod download_list;
 mod downloads;
 mod models;
 mod network;
 mod notifications;
 mod refresh_link;
+mod settings_file;
 mod site_modules;
 mod storage;
 mod utils;
@@ -24,7 +26,7 @@ use commands::downloads::{
     categories_match, downloads_add, downloads_cancel, downloads_clear_finished,
     downloads_list, downloads_move, downloads_pause, downloads_pause_all, downloads_remove, downloads_open_file, downloads_show_in_folder, downloads_resume,
     downloads_restart, downloads_resume_all, downloads_retry, downloads_segments, downloads_set_note, downloads_set_speed_limit, downloads_set_tags, downloads_update,
-    downloads_refresh_link, downloads_relocate, downloads_relocation, downloads_remove_missing,
+    downloads_export, downloads_refresh_link, downloads_relocate, downloads_relocation, downloads_remove_missing,
 };
 use commands::site_modules::{
     captcha_answer, captcha_open_window, captcha_pending, modules_add_source, modules_cancel_install, modules_install,
@@ -38,7 +40,7 @@ use notifications::app_set_notification_labels;
 use network::network_adapters;
 use commands::locales::{locales_list, locales_open_folder};
 use commands::settings::{
-    load_settings_from_file, settings_export, settings_get, settings_import, settings_reset,
+    load_settings_from_file, settings_export, settings_get, settings_import, settings_import_preview, settings_reset,
     settings_update, SettingsState,
 };
 use deep_link::deep_link_take;
@@ -90,6 +92,7 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             downloads_move,
             downloads_relocation,
             downloads_remove_missing,
+            downloads_export,
             downloads_refresh_link,
             network_adapters,
             downloads_relocate,
@@ -114,6 +117,7 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             settings_update,
             settings_export,
             settings_import,
+            settings_import_preview,
             settings_reset,
             modules_list,
             modules_sources,
