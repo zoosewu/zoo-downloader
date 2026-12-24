@@ -63,17 +63,20 @@ pub async fn downloads_add(
     Ok(downloads.manager.add(req).await?)
 }
 
-/// A download from the browser extension, started at once with the default folder.
+/// A download from the browser extension or the local API, started at once; `dir` as in
+/// `downloads_add`.
+#[allow(clippy::too_many_arguments)]
 pub async fn add_now(
     downloads: &Downloads,
     settings: &SettingsState,
     url: String,
     filename: Option<String>,
+    dir: Option<String>,
     headers: Vec<(String, String)>,
     answers: BTreeMap<String, String>,
     page_url: Option<String>,
 ) -> CmdResult<Task> {
-    let dir = target_dir(None, settings).await?;
+    let dir = target_dir(dir, settings).await?;
     let req = AddRequest { url, filename, dir, subfolder: String::new(), start: StartMode::Now, headers, tags: None, answers, note: String::new(), page_url };
     Ok(downloads.manager.add(req).await?)
 }
@@ -157,13 +160,18 @@ pub async fn downloads_remove(
     downloads: State<'_, Downloads>,
     settings: State<'_, SettingsState>,
 ) -> CmdResult<()> {
-    let task_id = task_id(&id)?;
+    remove(&downloads, &settings, &id, delete_file == Some(true), permanent == Some(true)).await
+}
+
+/// `downloads_remove`, also for the local API.
+pub async fn remove(downloads: &Downloads, settings: &SettingsState, id: &str, delete_file: bool, permanent: bool) -> CmdResult<()> {
+    let task_id = task_id(id)?;
     let task = downloads.manager.list().await?.into_iter().find(|t| t.id == task_id).ok_or(zoo_core::CoreError::NotFound)?;
-    let file = task.final_path.clone().filter(|path| delete_file == Some(true) && path.is_file());
+    let file = task.final_path.clone().filter(|path| delete_file && path.is_file());
     if let Some(path) = &file {
         let (to_trash, categories) = {
             let s = settings.settings.lock().await;
-            (s.delete_to_trash && permanent != Some(true), s.engine_config().categories)
+            (s.delete_to_trash && !permanent, s.engine_config().categories)
         };
         if to_trash {
             trash::delete(path).map_err(|e| {

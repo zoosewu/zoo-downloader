@@ -10,7 +10,7 @@
 - [x] 網站設定（開發版實測清單、新增、錯誤訊息；core 測試涵蓋 headers、請求大小、指定代理、跨主機不帶 Cookie）
 - [x] C 網路（SOCKS、綁定網卡、斷線保護說明；SOCKS 以測試用 SOCKS5 伺服器驗證帳密與遠端 DNS，網卡在開發版實測）
 - [x] D 匯入匯出
-- [ ] E 本機 API（pipe v2、CLI、MCP）
+- [x] E 本機 API（pipe v2、CLI、MCP）
 - [ ] F 介面（主題跟隨系統、縮放、欄位、迷你視窗）
 - [ ] G 無障礙
 

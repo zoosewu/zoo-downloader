@@ -47,6 +47,7 @@ pnpm exec tsc --noEmit              # 型別檢查
 pnpm build                          # 生產建置
 cd src-tauri && cargo build -p zoo-module  # 開發時的網站模組 host（app 在自己的執行檔旁尋找它）
 cd src-tauri && cargo build -p zoo-native-host  # 開發時的瀏覽器擴充 host（app 啟動時把它註冊到 Chrome、Edge）
+cd src-tauri && cargo build -p zoo-downloader-cli  # 命令列與 MCP server（連旁邊的開發版 app）
 pwsh scripts/make-icon.ps1          # 由 src-tauri/icons/source/*.svg 重新產生 app、擴充、favicon 圖示（需要 Edge）
 pnpm build:sidecars                 # 打包用的 release zoo-module 與 zoo-native-host（tauri build --config src-tauri/tauri.bundle.json 會自動執行）
 pnpm release 0.2.0                  # 或 patch / minor / major：改版本、commit、打 tag（不推送）；推送 tag 後 CI 自動建置並發布
@@ -539,6 +540,7 @@ chmod +x .git/hooks/pre-commit
 - 速度限制（2026-12-13）：總體上限在設定與頁尾（點「目前速度」開 `SpeedLimitPopover`）；每個下載另有自己的上限 `Task.speedLimit`（右鍵選單「速度限制…」，可多選，速度欄顯示圖示）。兩者同時生效：zoo-core 每個 transfer 依序等全域與自己的 `RateLimiter`（`Ctx::throttle`），執行中改了立刻套用（`Job.rate`）。共用元件 `src/components/SpeedLimit.tsx`（KB/s，`SpeedLimitField`、`useOverallSpeedLimit`、`AwayLimitField`）。離開電腦時（2026-12-22，`src-tauri/src/away.rs`）：每 2 秒讀系統閒置時間，超過 `awayMinutes` 就 `set_away(true)`，總體上限改用 `awayMode`（照平常／無限制／固定），勾了 `unlimitedWhenAway` 的下載不受自己的上限；Linux 不支援。
 - 網路（2026-12-22，設定頁「網路」分頁）：代理池支援 HTTP、SOCKS5、SOCKS5h 與帳密（密碼不送到前端）；可選下載使用的網卡（`network.rs` 依名稱找位址，zoo-core `connection::Network`，網卡不在時失敗、不改走別張），網站模組的連線也綁同一張網卡，但不走代理（DNS 檢查要在本機）。
 - 匯入匯出（2026-12-23）：設定檔 `settings_file.rs`（`zoo-downloader-settings`，不含這台電腦的項目，代理含密碼；匯入先 `settings_import_preview` 再確認）；下載清單 `download_list.rs`（右鍵「匯出清單…」，JSON 或 txt，不含 Cookie／Authorization；匯入清單接受 txt、JSON、IDM `.ef2`，都進新增視窗）。
+- 本機 API（2026-12-24，`docs/architecture/local-api.md`）：擴充用的本機 socket 協定 v2 加了 `list`、`pause`、`resume`、`remove`、`events`（`browser_bridge`，同一使用者才能連；回傳的下載不含 headers）；`zoo-downloader-cli`（`crates/zoo-cli`，隨安裝檔放在 app 旁，app 沒開會啟動它）包裝它，`mcp` 子命令是 stdio MCP server（列出、新增、暫停、繼續、移除，不能改設定）。
 - 網站設定（2026-12-22，zoo-core `site.rs`）：設定 → 下載 →「網站」，第一個符合任務網址的生效；可設 User-Agent、headers（只補任務沒有的）、連線數、單次請求上限（與模組的取較小）、代理（沿用／不用／代理池／指定一個，`ProxyPool::only`）、速度上限。模組解析出其他主機的連結時，任務自己的 Cookie、Authorization 不附上。
 - 網站限制（2026-11-22，API level 5）：模組 `zoo.fail(訊息, { retryAfter })` → `CoreError::SiteLimit`。任務變成失敗加 `next_retry_at`（不佔下載位置、不算自動重試次數，列表顯示「等待網站限制」倒數）；manager 的 `SiteGate`（依 `Resolver::site`，即模組）在解禁前不讓同網站的任務開始，且同網站一次只有一個任務在解析（開始傳輸或結束才放下一個），所以解禁後照佇列順序。
 - 分享資料夾（`docs/architecture/share-listing.md`）：模組可選擇實作 `list(url)`，每個檔案帶自己的網址（百度用 `#path=`）。新增視窗對模組連結呼叫 `urls_list`，多檔時展開成可勾選的一組；每個檔案是普通任務，之後只靠 `resolve(檔案網址)`。資料夾結構以 `downloads_add` 的 `folder` 傳給後端建立。多檔分享不會自動開始。

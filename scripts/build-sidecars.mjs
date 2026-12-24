@@ -2,12 +2,13 @@
 // externalBin expects them: src-tauri/binaries/<name>-<target triple>[.exe].
 //   zoo-module       site-module host
 //   zoo-native-host  browser extension bridge
+//   zoo-downloader-cli  command line and MCP server (docs/architecture/local-api.md)
 // Run by `tauri build --config src-tauri/tauri.bundle.json` (beforeBuildCommand).
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const SIDECARS = ['zoo-module', 'zoo-native-host'];
+const SIDECARS = ['zoo-module', 'zoo-native-host', 'zoo-downloader-cli'];
 
 const tauriDir = resolve(import.meta.dirname, '..', 'src-tauri');
 const triple =

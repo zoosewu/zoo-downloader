@@ -8390,6 +8390,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoo-downloader-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "serde_json",
+ "zoo-native-host",
+]
+
+[[package]]
 name = "zoo-marketplace"
 version = "0.1.0"
 dependencies = [

@@ -78,6 +78,12 @@ pub async fn starts_at_once(url: &str, modules: &SiteModules, settings: &Setting
     if !allowed || !module_for(url, modules).is_none_or(|m| m.auto_start) {
         return None;
     }
+    single_file(url, modules).await
+}
+
+/// The link's file when it is one file (a module's link resolved to it); `None` for a shared
+/// folder or a link its module cannot list.
+pub async fn single_file(url: &str, modules: &SiteModules) -> Option<ListedFile> {
     let mut files = list(url, modules).await.ok()?;
     if files.len() == 1 { files.pop() } else { None }
 }

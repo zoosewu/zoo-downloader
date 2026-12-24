@@ -18,7 +18,7 @@ name = "zoo_downloader_lib"
 crate-type = ["staticlib", "rlib"]
 
 [workspace]
-members = ["crates/zoo-core", "crates/zoo-module-client", "crates/zoo-module", "crates/zoo-marketplace", "crates/zoo-native-host"]
+members = ["crates/zoo-core", "crates/zoo-module-client", "crates/zoo-module", "crates/zoo-marketplace", "crates/zoo-native-host", "crates/zoo-cli"]
 
 [workspace.package]
 license = "AGPL-3.0-only"

@@ -102,6 +102,12 @@
 - MCP（`zoo-downloader-cli mcp`，stdio）：`list_downloads`、`add_download`、`pause_downloads`、`resume_downloads`、`remove_downloads`；不能改設定。
 - 不做：aria2 RPC、手機遙控。
 
+實作（2026-12-24，細節見 `local-api.md`）：
+- 協定版本 2，app 仍接受 1（擴充不用改）。`add` 加 `dir` 與 `direct`（CLI、MCP 的新增不看「瀏覽器的下載直接開始」與模組的自動開始，使用者已經明確要求；分享資料夾仍進新增視窗）。多個 id 時成功的照做、失敗的全部列在訊息裡。`remove` 照設定丟回收筒，不提供永久刪除。
+- 回傳的下載只有網址、狀態、大小、速度、路徑、錯誤，不含 headers：MCP 的結果會送進語言模型，Cookie 不該跟著去。
+- `events`：連線期間持續送；漏了事件送 `lagged`，客戶端關閉就停止。CLI 也有 `events` 子命令（規格沒列，給腳本用）。
+- CLI 不加進 PATH，用安裝資料夾裡的完整路徑。
+
 ## F. 介面
 
 1. 主題：淺色／深色／跟隨系統（新安裝預設跟隨系統）。

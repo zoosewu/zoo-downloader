@@ -1,6 +1,7 @@
 //! The native messaging host. The browser starts it for each message the extension sends;
 //! it forwards the JSON to the app as one line and passes the one-line answer back, starting
-//! the app first when it is not running.
+//! the app first when it is not running. `zoo-downloader-cli` talks to the app through the
+//! same `Bridge`.
 
 use crate::{extension_origins, socket_name, ErrorCode, Response, MAX_LINE};
 use interprocess::local_socket::{prelude::*, Name, Stream};
@@ -63,18 +64,27 @@ impl Bridge {
 
     /// Forward one request and return the JSON answer for the extension. Always answers.
     pub fn forward(&self, request: &[u8]) -> String {
-        // Re-encoding guarantees a single line.
         let value = match serde_json::from_slice::<Value>(request) {
             Ok(value) => value,
             Err(e) => return error(ErrorCode::Internal, format!("bad request: {e}")),
         };
+        match self.open(&value) {
+            Ok(mut answers) => next_line(&mut answers).unwrap_or_else(|e| error(ErrorCode::Internal, format!("no answer from Zoo Downloader: {e}"))),
+            Err(answer) => answer,
+        }
+    }
+
+    /// Send one request; its answer lines (`next_line`) follow on the returned reader. Starts
+    /// the app unless the request is a `ping`. `Err` is the JSON error answer.
+    pub fn open(&self, request: &Value) -> Result<BufReader<Stream>, String> {
         // A ping only asks whether the app runs (the popup); it must not start it.
-        let may_start = value.get("type").and_then(Value::as_str) != Some("ping");
-        let stream = match self.connect(may_start) {
-            Ok(stream) => stream,
-            Err(answer) => return answer,
-        };
-        exchange(&stream, &value.to_string()).unwrap_or_else(|e| error(ErrorCode::Internal, format!("no answer from Zoo Downloader: {e}")))
+        let may_start = request.get("type").and_then(Value::as_str) != Some("ping");
+        let stream = self.connect(may_start)?;
+        // Re-encoding guarantees a single line.
+        (&stream)
+            .write_all(format!("{request}\n").as_bytes())
+            .map_err(|e| error(ErrorCode::Internal, format!("cannot reach Zoo Downloader: {e}")))?;
+        Ok(BufReader::new(stream))
     }
 
     fn connect(&self, may_start: bool) -> Result<Stream, String> {
@@ -117,11 +127,10 @@ fn error(code: ErrorCode, message: impl Into<String>) -> String {
     line
 }
 
-fn exchange(stream: &Stream, line: &str) -> io::Result<String> {
-    let mut sender = stream;
-    sender.write_all(format!("{line}\n").as_bytes())?;
+/// The next answer line, without its newline.
+pub fn next_line(answers: &mut BufReader<Stream>) -> io::Result<String> {
     let mut answer = String::new();
-    BufReader::new(stream).take(MAX_LINE).read_line(&mut answer)?;
+    answers.by_ref().take(MAX_LINE).read_line(&mut answer)?;
     if !answer.ends_with('\n') {
         return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "connection closed"));
     }

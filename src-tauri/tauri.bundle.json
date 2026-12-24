@@ -3,7 +3,7 @@
     "beforeBuildCommand": "pnpm build:sidecars && pnpm build"
   },
   "bundle": {
-    "externalBin": ["binaries/zoo-module", "binaries/zoo-native-host"],
+    "externalBin": ["binaries/zoo-module", "binaries/zoo-native-host", "binaries/zoo-downloader-cli"],
     "createUpdaterArtifacts": true,
     "macOS": { "signingIdentity": "-" }
   }

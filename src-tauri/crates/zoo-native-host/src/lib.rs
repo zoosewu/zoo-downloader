@@ -1,8 +1,7 @@
-//! What the browser extension, `zoo-native-host` and the app say to each other.
-//!
-//! The extension sends one native messaging message per request; the host forwards its JSON
-//! as one line over the local socket and passes the one-line answer back. See
-//! docs/architecture/browser-extension.md.
+//! What the browser extension, `zoo-native-host`, `zoo-downloader-cli` and the app say to each
+//! other over the app's local socket: one JSON line per request, one JSON line back (`events`
+//! keeps sending lines). The extension's messages go through `zoo-native-host`. See
+//! docs/architecture/browser-extension.md and docs/architecture/local-api.md.
 
 pub mod host;
 
@@ -28,7 +27,9 @@ pub fn extension_origins() -> impl Iterator<Item = String> {
     EXTENSION_IDS.iter().map(|id| format!("chrome-extension://{id}/"))
 }
 
-pub const PROTOCOL_VERSION: u64 = 1;
+/// The newest protocol version. Version 2 added `list`, `pause`, `resume`, `remove` and
+/// `events`; the app still answers version 1 requests (the extension sends those).
+pub const PROTOCOL_VERSION: u64 = 2;
 
 /// Longest request line either side accepts (cookies can be long, but not this long).
 pub const MAX_LINE: u64 = 1 << 20;
@@ -38,6 +39,86 @@ pub const MAX_LINE: u64 = 1 << 20;
 pub enum Request {
     Ping,
     Add(AddDownload),
+    /// Every download, in queue order.
+    List,
+    Pause(Targets),
+    Resume(Targets),
+    Remove(Removal),
+    /// Answers `ok`, then one `EventLine` per change for as long as the connection stays open.
+    Events,
+}
+
+/// The downloads a `pause` or `resume` acts on: `ids`, or every one with `all`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Targets {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Removal {
+    pub ids: Vec<String>,
+    /// Delete the finished file too (to the recycle bin unless the settings say otherwise).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delete_file: bool,
+}
+
+/// A download as the local API shows it: no headers (they carry cookies).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Download {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    /// `scheduled`, `queued`, `running`, `paused`, `completed`, `failed` or `cancelled`.
+    pub state: String,
+    pub downloaded: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+    /// Bytes per second; zero unless running.
+    pub speed: u64,
+    /// Where the file is, or will be, saved.
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// One line of an `events` stream.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "camelCase")]
+pub enum EventLine {
+    /// Added, or changed state.
+    Changed { download: Download },
+    Removed { id: String },
+    /// Counters of running downloads, a few times a second.
+    Progress { downloads: Vec<Progress> },
+    /// Completed, or failed with no automatic retry left.
+    Finished { download: Download },
+    /// Events were dropped: `list` again.
+    Lagged,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub id: String,
+    pub downloaded: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+    pub speed: u64,
+}
+
+impl EventLine {
+    /// One line, as sent over the socket.
+    pub fn to_line(&self) -> String {
+        let mut line = serde_json::to_string(self).expect("an event always serializes");
+        line.push('\n');
+        line
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -64,6 +145,15 @@ pub struct AddDownload {
     /// as a file. An older app ignores it, but it never sends patterns, so it never gets one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
+    /// The folder to save in (a full path); the default download folder otherwise. Not used
+    /// when the download goes to the add window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    /// Asked for explicitly (the CLI): start at once whatever the "start downloads from the
+    /// browser" switch and the module's auto-start say. A shared folder still goes to the add
+    /// window.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direct: bool,
 }
 
 impl AddDownload {
@@ -90,15 +180,25 @@ pub enum ErrorCode {
     Internal,
     /// A `page` add that no module handles (its `urlRegex` did not match).
     Unhandled,
+    /// No download has that id.
+    NotFound,
+    /// The file could not go to the recycle bin; nothing was removed.
+    NoTrash,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Response {
     pub ok: bool,
-    /// The file name the app chose (`add` only).
+    /// The file name the app chose (`add` only; none when it went to the add window).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// The id of the download `add` started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// `list`: every download. `pause`, `resume`: the ones that changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloads: Option<Vec<Download>>,
     /// The `urlPatterns` of the enabled modules (`ping` only): pages the extension may send
     /// as `page` adds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,7 +211,11 @@ pub struct Response {
 
 impl Response {
     pub fn ok(name: Option<String>) -> Self {
-        Self { ok: true, name, patterns: None, code: None, message: None }
+        Self { ok: true, name, id: None, patterns: None, downloads: None, code: None, message: None }
+    }
+
+    pub fn downloads(downloads: Vec<Download>) -> Self {
+        Self { downloads: Some(downloads), ..Self::ok(None) }
     }
 
     /// The answer to a `ping`.
@@ -120,7 +224,7 @@ impl Response {
     }
 
     pub fn error(code: ErrorCode, message: impl Into<String>) -> Self {
-        Self { ok: false, name: None, patterns: None, code: Some(code), message: Some(message.into()) }
+        Self { code: Some(code), message: Some(message.into()), ok: false, ..Self::ok(None) }
     }
 
     /// One line, as sent over the socket.
@@ -133,14 +237,16 @@ impl Response {
 
 /// Parse a request, checking the version before anything else so an extension newer than
 /// the app gets `unsupportedVersion` rather than a parse error.
+// Once per request; boxing the answer would buy nothing.
+#[allow(clippy::result_large_err)]
 pub fn parse_request(json: &str) -> Result<Request, Response> {
     let value: Value = serde_json::from_str(json).map_err(|e| Response::error(ErrorCode::Internal, format!("bad request: {e}")))?;
     match value.get("v").and_then(Value::as_u64) {
-        Some(PROTOCOL_VERSION) => {}
+        Some(1..=PROTOCOL_VERSION) => {}
         v => {
             return Err(Response::error(
                 ErrorCode::UnsupportedVersion,
-                format!("protocol version {} is not supported (expected {PROTOCOL_VERSION})", v.map_or("missing".into(), |v| v.to_string())),
+                format!("protocol version {} is not supported (up to {PROTOCOL_VERSION})", v.map_or("missing".into(), |v| v.to_string())),
             ))
         }
     }
@@ -191,6 +297,8 @@ mod tests {
                 referer: None,
                 ask: false,
                 page: false,
+                dir: None,
+                direct: false,
             }))
         );
         let ask = parse_request(r#"{"v":1,"type":"add","url":"https://a/b.zip","ask":true}"#);
@@ -201,7 +309,7 @@ mod tests {
 
     #[test]
     fn checks_the_version_first() {
-        for json in [r#"{"v":2,"type":"teleport"}"#, r#"{"type":"ping"}"#] {
+        for json in [r#"{"v":3,"type":"teleport"}"#, r#"{"type":"ping"}"#] {
             assert_eq!(parse_request(json).unwrap_err().code, Some(ErrorCode::UnsupportedVersion));
         }
     }
@@ -211,6 +319,49 @@ mod tests {
         for json in ["not json", r#"{"v":1,"type":"add"}"#, r#"{"v":1,"type":"teleport"}"#] {
             assert_eq!(parse_request(json).unwrap_err().code, Some(ErrorCode::Internal));
         }
+    }
+
+    #[test]
+    fn parses_the_version_2_requests() {
+        assert_eq!(parse_request(r#"{"v":2,"type":"list"}"#), Ok(Request::List));
+        assert_eq!(parse_request(r#"{"v":2,"type":"events"}"#), Ok(Request::Events));
+        assert_eq!(
+            parse_request(r#"{"v":2,"type":"pause","ids":["a","b"]}"#),
+            Ok(Request::Pause(Targets { ids: vec!["a".into(), "b".into()], all: false }))
+        );
+        assert_eq!(parse_request(r#"{"v":2,"type":"resume","all":true}"#), Ok(Request::Resume(Targets { ids: vec![], all: true })));
+        assert_eq!(
+            parse_request(r#"{"v":2,"type":"remove","ids":["a"],"deleteFile":true}"#),
+            Ok(Request::Remove(Removal { ids: vec!["a".into()], delete_file: true }))
+        );
+        let add = parse_request(r#"{"v":2,"type":"add","url":"https://a/","dir":"D:\\dl","direct":true}"#);
+        assert!(matches!(add, Ok(Request::Add(AddDownload { direct: true, dir: Some(d), .. })) if d == "D:\\dl"));
+        // A version 1 client (the extension) is still answered.
+        assert_eq!(parse_request(r#"{"v":1,"type":"list"}"#), Ok(Request::List));
+    }
+
+    #[test]
+    fn events_are_tagged_camel_case_lines() {
+        let download = Download {
+            id: "1".into(),
+            name: "a.zip".into(),
+            url: "https://a/a.zip".into(),
+            state: "running".into(),
+            downloaded: 5,
+            total: None,
+            speed: 2,
+            path: "D:/a.zip".into(),
+            error: None,
+        };
+        let line = EventLine::Changed { download }.to_line();
+        assert!(line.ends_with('\n') && line.matches('\n').count() == 1);
+        let value: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(value["event"], "changed");
+        assert_eq!(value["download"]["state"], "running");
+        assert!(value["download"].get("total").is_none());
+        assert_eq!(serde_json::to_value(EventLine::Lagged).unwrap(), json!({ "event": "lagged" }));
+        let progress = EventLine::Progress { downloads: vec![Progress { id: "1".into(), downloaded: 1, total: Some(2), speed: 3 }] };
+        assert_eq!(serde_json::to_value(progress).unwrap(), json!({ "event": "progress", "downloads": [{ "id": "1", "downloaded": 1, "total": 2, "speed": 3 }] }));
     }
 
     #[test]
@@ -229,6 +380,9 @@ mod tests {
         let pong = serde_json::to_value(Response::pong(vec!["https://a/s/*".into()])).unwrap();
         assert_eq!(pong, json!({ "ok": true, "patterns": ["https://a/s/*"] }));
         assert_eq!(serde_json::to_value(ErrorCode::Unhandled).unwrap(), json!("unhandled"));
+        assert_eq!(serde_json::to_value(ErrorCode::NoTrash).unwrap(), json!("noTrash"));
+        let list = serde_json::to_value(Response::downloads(vec![])).unwrap();
+        assert_eq!(list, json!({ "ok": true, "downloads": [] }));
     }
 
     #[test]
