@@ -3,7 +3,9 @@
 // does it.
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
-import { FolderOpen as FolderIcon, OpenInNew as OpenIcon, Storefront as StoreIcon } from '@mui/icons-material';
+import FolderIcon from '@mui/icons-material/FolderOpen';
+import OpenIcon from '@mui/icons-material/OpenInNew';
+import StoreIcon from '@mui/icons-material/Storefront';
 import { useTranslation } from 'react-i18next';
 import { backend, type ExtensionSetup } from '../backend';
 import Toast, { type ToastMessage } from './Toast';

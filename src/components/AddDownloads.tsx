@@ -24,14 +24,12 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import {
-  Close as RemoveIcon,
-  Cookie as BrowserIcon,
-  Upload as UploadIcon,
-  FolderOpen as FolderIcon,
-  ExpandMore as ExpandIcon,
-  ChevronRight as CollapsedIcon,
-} from '@mui/icons-material';
+import RemoveIcon from '@mui/icons-material/Close';
+import BrowserIcon from '@mui/icons-material/Cookie';
+import UploadIcon from '@mui/icons-material/Upload';
+import FolderIcon from '@mui/icons-material/FolderOpen';
+import ExpandIcon from '@mui/icons-material/ExpandMore';
+import CollapsedIcon from '@mui/icons-material/ChevronRight';
 import { useTranslation } from 'react-i18next';
 import { chooseLinkList } from './ImportListButton';
 import { categoryFolder } from '../utils/categories';

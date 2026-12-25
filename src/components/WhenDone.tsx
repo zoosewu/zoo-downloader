@@ -2,7 +2,7 @@
 // before it happens.
 import React from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Menu, MenuItem } from '@mui/material';
-import { Check as CheckIcon } from '@mui/icons-material';
+import CheckIcon from '@mui/icons-material/Check';
 import { useTranslation } from 'react-i18next';
 import { backend, type WhenDone } from '../backend';
 import { useWhenDone } from '../hooks/useWhenDone';

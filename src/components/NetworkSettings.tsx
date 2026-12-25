@@ -23,12 +23,10 @@ import {
   Typography,
 } from '@mui/material';
 import Toast, { type ToastMessage } from './Toast';
-import {
-  Upload as ImportIcon,
-  RestartAlt as ResetIcon,
-  DeleteSweep as ClearIcon,
-  DeleteOutlined as RemoveIcon,
-} from '@mui/icons-material';
+import ImportIcon from '@mui/icons-material/Upload';
+import ResetIcon from '@mui/icons-material/RestartAlt';
+import ClearIcon from '@mui/icons-material/DeleteSweep';
+import RemoveIcon from '@mui/icons-material/DeleteOutlined';
 import {
   proxyListAtom,
   proxyStatsAtom,

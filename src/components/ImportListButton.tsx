@@ -2,7 +2,7 @@
 // one link per line, a list the app exported, or IDM's .ef2.
 import React from 'react';
 import { Button, CircularProgress } from '@mui/material';
-import { Upload as UploadIcon } from '@mui/icons-material';
+import UploadIcon from '@mui/icons-material/Upload';
 import { useTranslation } from 'react-i18next';
 import { open } from '@tauri-apps/plugin-dialog';
 import { backend } from '../backend';

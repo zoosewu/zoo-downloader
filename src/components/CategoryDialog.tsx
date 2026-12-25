@@ -19,7 +19,9 @@ import {
   Typography,
 } from '@mui/material';
 import DialogError from './DialogError';
-import { Add as AddIcon, Close as RemoveIcon, FolderOpen as FolderIcon } from '@mui/icons-material';
+import AddIcon from '@mui/icons-material/Add';
+import RemoveIcon from '@mui/icons-material/Close';
+import FolderIcon from '@mui/icons-material/FolderOpen';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import type { Category, Matching, Rule, Target } from '../backend';

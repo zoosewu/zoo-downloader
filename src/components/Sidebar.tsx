@@ -19,19 +19,17 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import {
-  AllInbox as AllIcon,
-  Download as RunningIcon,
-  Schedule as WaitingIcon,
-  PauseCircleOutlined as PausedIcon,
-  CheckCircleOutlined as CompletedIcon,
-  ErrorOutlined as FailedIcon,
-  Block as CancelledIcon,
-  LabelOutlined as CategoryIcon,
-  Add as AddIcon,
-  KeyboardDoubleArrowLeft as CollapseIcon,
-  KeyboardDoubleArrowRight as ExpandIcon,
-} from '@mui/icons-material';
+import AllIcon from '@mui/icons-material/AllInbox';
+import RunningIcon from '@mui/icons-material/Download';
+import WaitingIcon from '@mui/icons-material/Schedule';
+import PausedIcon from '@mui/icons-material/PauseCircleOutlined';
+import CompletedIcon from '@mui/icons-material/CheckCircleOutlined';
+import FailedIcon from '@mui/icons-material/ErrorOutlined';
+import CancelledIcon from '@mui/icons-material/Block';
+import CategoryIcon from '@mui/icons-material/LabelOutlined';
+import AddIcon from '@mui/icons-material/Add';
+import CollapseIcon from '@mui/icons-material/KeyboardDoubleArrowLeft';
+import ExpandIcon from '@mui/icons-material/KeyboardDoubleArrowRight';
 import { useAtom, useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { STATUS_VIEWS, categoryView, viewAtom, viewCountsAtom, type StatusView, type View } from '../stores/viewStore';

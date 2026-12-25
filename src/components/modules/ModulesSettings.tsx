@@ -20,13 +20,11 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import {
-  ArrowDownward as DownIcon,
-  ArrowUpward as UpIcon,
-  DeleteOutlined as RemoveIcon,
-  Key as CredentialsIcon,
-  Refresh as RefreshIcon,
-} from '@mui/icons-material';
+import DownIcon from '@mui/icons-material/ArrowDownward';
+import UpIcon from '@mui/icons-material/ArrowUpward';
+import RemoveIcon from '@mui/icons-material/DeleteOutlined';
+import CredentialsIcon from '@mui/icons-material/Key';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { backend, type InstalledInfo, type SourceInfo } from '../../backend';

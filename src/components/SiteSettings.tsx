@@ -2,7 +2,8 @@
 // whose site matches a download applies; the order is changed from each row's menu.
 import { useState } from 'react';
 import { Box, Button, IconButton, ListItemButton, Menu, MenuItem, Typography } from '@mui/material';
-import { Add as AddIcon, MoreVert as MoreIcon } from '@mui/icons-material';
+import AddIcon from '@mui/icons-material/Add';
+import MoreIcon from '@mui/icons-material/MoreVert';
 import { useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { backend, type SiteSetting } from '../backend';

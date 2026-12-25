@@ -3,7 +3,7 @@
 // Patch versions are only on the About page, which shows the same states (`useUpdateContent`).
 import React from 'react';
 import { Alert, Box, Button, IconButton, LinearProgress, Tooltip } from '@mui/material';
-import { Close as CloseIcon } from '@mui/icons-material';
+import CloseIcon from '@mui/icons-material/Close';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
 import { appVersionAtom, bannerClosedAtom, updateStateAtom, useAppUpdate, type UpdateState } from '../hooks/useAppUpdate';

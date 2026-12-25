@@ -1,12 +1,10 @@
 // Queue controls: resume all, pause all, and a clear menu (finished downloads, or those whose file is gone).
 import React from 'react';
 import { Button, Menu, MenuItem } from '@mui/material';
-import {
-  PauseCircle as PauseIcon,
-  PlayCircle as PlayIcon,
-  DeleteSweep as ClearIcon,
-  ArrowDropDown as MoreIcon,
-} from '@mui/icons-material';
+import PauseIcon from '@mui/icons-material/PauseCircle';
+import PlayIcon from '@mui/icons-material/PlayCircle';
+import ClearIcon from '@mui/icons-material/DeleteSweep';
+import MoreIcon from '@mui/icons-material/ArrowDropDown';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
 import { useDownloadActions } from '../hooks/useDownloadActions';

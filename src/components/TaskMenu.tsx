@@ -12,7 +12,7 @@ import {
   MenuItem,
   Typography,
 } from '@mui/material';
-import { ChevronRight as SubmenuIcon } from '@mui/icons-material';
+import SubmenuIcon from '@mui/icons-material/ChevronRight';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { save } from '@tauri-apps/plugin-dialog';

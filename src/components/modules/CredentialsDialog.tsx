@@ -15,7 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import DialogError from '../DialogError';
-import { HelpOutlined as HelpIcon } from '@mui/icons-material';
+import HelpIcon from '@mui/icons-material/HelpOutlined';
 import { useTranslation } from 'react-i18next';
 import { backend, type InstalledInfo } from '../../backend';
 import { localized } from '../../utils/localized';

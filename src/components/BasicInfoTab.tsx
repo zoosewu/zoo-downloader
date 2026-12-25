@@ -1,7 +1,7 @@
 // Basic info tab: URL, the page it came from, file path, size, timestamps and the user's note.
 import React, { useEffect, useState } from 'react';
 import { Box, Button, Chip, Link, TextField } from '@mui/material';
-import { Edit as EditIcon } from '@mui/icons-material';
+import EditIcon from '@mui/icons-material/Edit';
 import { useTranslation } from 'react-i18next';
 import { backend, type Task } from '../backend';
 import { formatBytes } from '../utils/downloadCalculations';
