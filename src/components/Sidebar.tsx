@@ -4,11 +4,6 @@ import React, { useState } from 'react';
 import {
   Badge,
   Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
   IconButton,
   List,
   ListItemButton,
@@ -35,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { STATUS_VIEWS, categoryView, viewAtom, viewCountsAtom, type StatusView, type View } from '../stores/viewStore';
 import { useCategories } from '../hooks/useCategories';
 import CategoryDialog from './CategoryDialog';
+import ConfirmDialog from './ConfirmDialog';
 import type { Category } from '../backend';
 
 const STATUS_ICON: Record<StatusView, React.ReactElement> = {
@@ -100,6 +96,8 @@ const Sidebar: React.FC = () => {
       <ListItemButton
         key={key}
         selected={view === key}
+        aria-current={view === key || undefined}
+        aria-label={count > 0 ? `${label} ${count}` : label}
         onClick={() => setView(key)}
         onContextMenu={onContextMenu}
         sx={{ minHeight: 28, px: 1, py: 0.25, mx: 0.5, justifyContent: collapsed ? 'center' : undefined }}
@@ -244,27 +242,15 @@ const Sidebar: React.FC = () => {
 
       <CategoryDialog category={editing} onClose={() => setEditing(null)} onSave={upsert} />
 
-      <Dialog open={!!deleting} onClose={() => setDeleting(null)}>
-        <DialogContent>
-          <DialogContentText>{t('categories.confirmDelete', { name: deleting?.name })}</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button color="inherit" onClick={() => setDeleting(null)}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            color="error"
-            variant="contained"
-            onClick={() => {
-              const gone = deleting!;
-              setDeleting(null);
-              save(categories.filter((c) => c.id !== gone.id)).catch((e) => console.error('delete category:', e.message));
-            }}
-          >
-            {t('categories.delete')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={!!deleting}
+        text={t('categories.confirmDelete', { name: deleting?.name })}
+        action={t('categories.delete')}
+        onConfirm={() =>
+          save(categories.filter((c) => c.id !== deleting!.id)).catch((e) => console.error('delete category:', e.message))
+        }
+        onClose={() => setDeleting(null)}
+      />
     </Box>
   );
 };

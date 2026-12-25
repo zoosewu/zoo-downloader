@@ -5,6 +5,7 @@ import { useSetAtom } from 'jotai';
 import { backend, BackendError, type Task, type TaskId } from '../backend';
 import { noTrashAtom } from '../components/PermanentDeletePrompt';
 import { applyEventAtom, mergeSnapshotAtom, moveLocallyAtom, upsertTaskAtom } from '../stores/downloadStore';
+import { selectAfterRemovingAtom } from '../stores/viewStore';
 
 export function useDownloadActions() {
   const upsert = useSetAtom(upsertTaskAtom);
@@ -12,6 +13,7 @@ export function useDownloadActions() {
   const moveLocally = useSetAtom(moveLocallyAtom);
   const mergeSnapshot = useSetAtom(mergeSnapshotAtom);
   const setNoTrash = useSetAtom(noTrashAtom);
+  const selectAfterRemoving = useSetAtom(selectAfterRemovingAtom);
 
   return useMemo(() => {
     const one = async (request: Promise<Task>) => upsert(await request);
@@ -42,7 +44,11 @@ export function useDownloadActions() {
       /** Show a finished download in its folder. */
       openFolder: (id: TaskId) => backend.downloads.showInFolder(id),
       remove,
-      deleteFile: (id: TaskId) => remove(id, true),
+      /** Remove these, with the finished ones' files if `withFiles`; the selection moves on to the next row. */
+      removeAll: async (tasks: Task[], withFiles = false) => {
+        selectAfterRemoving(tasks.map((task) => task.id));
+        await Promise.all(tasks.map((task) => remove(task.id, withFiles && task.state === 'completed')));
+      },
       /** Finished downloads whose file is gone. */
       removeMissing: async () => (await backend.downloads.removeMissing()).forEach(removed),
       /** Shown at once (a dropped row stays where it was dropped); undone from the backend's list if refused. */
@@ -59,5 +65,5 @@ export function useDownloadActions() {
       resumeAll: () => many(backend.downloads.resumeAll()),
       clearFinished: async () => (await backend.downloads.clearFinished()).forEach(removed),
     };
-  }, [upsert, apply, moveLocally, mergeSnapshot, setNoTrash]);
+  }, [upsert, apply, moveLocally, mergeSnapshot, setNoTrash, selectAfterRemoving]);
 }

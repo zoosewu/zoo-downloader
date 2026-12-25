@@ -8,6 +8,13 @@ import ErrorInfoTab from './ErrorInfoTab';
 import AdvancedInfoTab from './AdvancedInfoTab';
 import SegmentVisualization from './SegmentVisualization';
 
+const TABS: Array<{ label: string; Content: React.ComponentType<{ task: Task }> }> = [
+  { label: 'downloads.details.basicInfo', Content: BasicInfoTab },
+  { label: 'downloads.details.segmentVisualization', Content: SegmentVisualization },
+  { label: 'downloads.details.errorInfo', Content: ErrorInfoTab },
+  { label: 'downloads.details.advancedInfo', Content: AdvancedInfoTab },
+];
+
 interface DownloadDetailPanelProps {
   task: Task | null;
 }
@@ -29,6 +36,8 @@ const DownloadDetailPanel: React.FC<DownloadDetailPanelProps> = ({ task }) => {
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setActiveTab(newValue);
   };
+
+  const { Content } = TABS[activeTab];
 
   // No task selected - show empty state
   if (!task) {
@@ -63,36 +72,18 @@ const DownloadDetailPanel: React.FC<DownloadDetailPanelProps> = ({ task }) => {
         <Tabs
           value={activeTab}
           onChange={handleTabChange}
-          aria-label="download detail tabs"
+          aria-label={t('downloads.details.title')}
           sx={{ paddingX: 1 }}
         >
-          <Tab label={t('downloads.details.basicInfo')} />
-          <Tab label={t('downloads.details.segmentVisualization')} />
-          <Tab label={t('downloads.details.errorInfo')} />
-          <Tab label={t('downloads.details.advancedInfo')} />
+          {TABS.map(({ label }, i) => (
+            <Tab key={label} label={t(label)} id={`detail-tab-${i}`} aria-controls="detail-panel" />
+          ))}
         </Tabs>
       </Box>
 
       {/* Tab Content - Scrollable */}
-      <Box
-        sx={{
-          flex: 1,
-          overflow: 'auto',
-        }}
-      >
-        <Box role="tabpanel" hidden={activeTab !== 0}>
-          {activeTab === 0 && <BasicInfoTab task={task} />}
-        </Box>
-        <Box role="tabpanel" hidden={activeTab !== 1}>
-          {activeTab === 1 && <SegmentVisualization task={task} />}
-        </Box>
-        <Box role="tabpanel" hidden={activeTab !== 2}>
-          {activeTab === 2 && <ErrorInfoTab task={task} />}
-        </Box>
-
-        <Box role="tabpanel" hidden={activeTab !== 3}>
-          {activeTab === 3 && <AdvancedInfoTab task={task} />}
-        </Box>
+      <Box role="tabpanel" id="detail-panel" aria-labelledby={`detail-tab-${activeTab}`} sx={{ flex: 1, overflow: 'auto' }}>
+        <Content task={task} />
       </Box>
     </Paper>
   );

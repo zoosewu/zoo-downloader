@@ -1,12 +1,12 @@
 // Settings → General: language, theme and size, and how the app runs on the computer. App updates are on the About tab.
-import { IconButton, MenuItem, Select, Switch, Tooltip, Typography } from '@mui/material';
+import { IconButton, Tooltip, Typography } from '@mui/material';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { settingsAtom } from '../stores/settingsStore';
 import { backend, type Theme } from '../backend';
 import { SectionedPanel, SettingRow, SettingsGroup } from './settings/layout';
-import { ChoiceField } from './settings/fields';
+import { ChoiceField, SwitchField } from './settings/fields';
 import { settingsNoticeAtom, useUpdateSettings } from '../hooks/useUpdateSettings';
 import { applyLanguage, languagesAtom, loadUserLocales, localeProblemsAtom } from '../utils/languages';
 
@@ -60,25 +60,19 @@ function Appearance() {
                 <FolderOpenIcon fontSize="small" />
               </IconButton>
             </Tooltip>
-            <Select
-              size="small"
+            <ChoiceField
               value={settings.language}
-              displayEmpty
-              sx={{ minWidth: 200 }}
               onOpen={() => loadUserLocales().catch((e) => console.error('Failed to load language files:', e.message))}
-              onChange={(e) => setLanguage(e.target.value)}
-            >
-              <MenuItem value="">{t('settings.languageSystem')}</MenuItem>
-              {languages.map((l) => (
-                <MenuItem key={l.code} value={l.code}>
-                  {l.name}
-                </MenuItem>
-              ))}
-              {/* A saved language whose file is gone: keep it selectable as it is. */}
-              {settings.language && !languages.some((l) => l.code === settings.language) && (
-                <MenuItem value={settings.language}>{settings.language}</MenuItem>
-              )}
-            </Select>
+              onChange={setLanguage}
+              options={[
+                { value: '', label: t('settings.languageSystem') },
+                ...languages.map((l) => ({ value: l.code, label: l.name })),
+                // A saved language whose file is gone: keep it selectable as it is.
+                ...(settings.language && !languages.some((l) => l.code === settings.language)
+                  ? [{ value: settings.language, label: settings.language }]
+                  : []),
+              ]}
+            />
           </>
         }
       />
@@ -136,7 +130,7 @@ function System() {
       />
       <SettingRow
         label={t('settings.systemTray')}
-        control={<Switch checked={settings.enableSystemTray} onChange={(e) => update({ enableSystemTray: e.target.checked })} />}
+        control={<SwitchField checked={settings.enableSystemTray} onChange={(enableSystemTray) => update({ enableSystemTray })} />}
       />
       <SettingRow
         label={t('settings.deleteFiles.label')}

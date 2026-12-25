@@ -8,10 +8,6 @@ import {
   Box,
   Button,
   Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
   IconButton,
   LinearProgress,
   Table,
@@ -22,6 +18,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import ConfirmDialog from './ConfirmDialog';
 import Toast, { type ToastMessage } from './Toast';
 import ImportIcon from '@mui/icons-material/Upload';
 import ResetIcon from '@mui/icons-material/RestartAlt';
@@ -323,27 +320,13 @@ function Proxies() {
         </Box>
       )}
 
-      <Dialog open={!!confirm} onClose={() => setConfirm(null)}>
-        <DialogContent>
-          <DialogContentText>{confirm?.text}</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button color="inherit" onClick={() => setConfirm(null)}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            variant="contained"
-            color="error"
-            onClick={() => {
-              const action = confirm!.action;
-              setConfirm(null);
-              action();
-            }}
-          >
-            {t('proxy.confirm')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={confirm !== null}
+        text={confirm?.text ?? ''}
+        action={t('proxy.confirm')}
+        onConfirm={() => confirm!.action()}
+        onClose={() => setConfirm(null)}
+      />
       <Toast message={notice} onClose={() => setNotice(null)} />
     </Box>
   );

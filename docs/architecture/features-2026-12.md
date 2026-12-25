@@ -128,3 +128,10 @@
 - `aria-live`：只報完成、失敗、加入 N 個檔案。
 - 對比檢查、`prefers-reduced-motion`。
 - 驗證：UI Automation 看名稱與角色；Narrator／NVDA 實聽由使用者做。
+
+實作（2026-12-25）：
+- 表格是一個 Tab 停留點（`role="grid"`），之後用方向鍵：上下、Home/End、PageUp/PageDown 選取，Shift 選範圍，Ctrl 只移動、Ctrl+Space 加選。動作套用到選取的下載；鍵盤所在的列沒有選取時只套用到它。列上的按鈕不是 Tab 停留點，選單鍵有全部動作。
+- Delete 後選取下一列，可以連續刪除。下載自己離開檢視時（例如完成）不會選取別列，避免下一個 Delete 刪錯。
+- 「移除」對話框（`RemovePrompt`）取代原本的刪檔對話框，列上的按鈕、右鍵選單、Shift+Delete 共用。
+- 朗讀區（`Announcer`）把 0.5 秒內的事件合成一句；進度不報。
+- 對比：文字至少 4.5、圖示與狀態色至少 3（WCAG AA，停用的控制項除外）。淺色主題的品牌色因此調深、深色主題的紅色調亮。

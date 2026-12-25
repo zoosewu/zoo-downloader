@@ -1,7 +1,7 @@
 // A site module needs the user: an image captcha or a question (`zoo.ask`, e.g. an extraction
 // code) is answered here; a reCAPTCHA is solved on the site's own page in a window of its own.
 // One at a time, oldest first.
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   Alert,
   Box,
@@ -50,6 +50,7 @@ export default function CaptchaDialog() {
   const current = pending[0] ?? null;
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const question = useId();
 
   useEffect(() => {
     setText('');
@@ -92,13 +93,14 @@ export default function CaptchaDialog() {
                     {localized(challenge.error, i18n.language)}
                   </Alert>
                 )}
-                <DialogContentText sx={{ whiteSpace: 'pre-wrap' }}>{localized(challenge.message, i18n.language)}</DialogContentText>
+                <DialogContentText id={question} sx={{ whiteSpace: 'pre-wrap' }}>{localized(challenge.message, i18n.language)}</DialogContentText>
               </>
             )}
             <TextField
               value={text}
               onChange={(e) => setText(e.target.value)}
               label={challenge.kind === 'image' ? t('captcha.enterText') : undefined}
+              slotProps={{ htmlInput: { 'aria-labelledby': challenge.kind === 'ask' ? question : undefined } }}
               type={challenge.kind === 'ask' && challenge.secret ? 'password' : 'text'}
               fullWidth
               autoFocus

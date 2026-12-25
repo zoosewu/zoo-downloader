@@ -1,6 +1,10 @@
 // Typed settings save when the field is left (or Enter), not on every key.
-import { useEffect, useState } from 'react';
-import { InputAdornment, MenuItem, Select, TextField } from '@mui/material';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { InputAdornment, MenuItem, Select, Switch, TextField } from '@mui/material';
+
+/** The id of the text beside a field that says what it is (a setting row provides it). */
+export const FieldName = createContext<string | undefined>(undefined);
+export const useFieldName = () => useContext(FieldName);
 
 /** A whole number; empty is `null` when `allowEmpty`. Out of range or not a number: put back. */
 export function NumberField({
@@ -24,6 +28,7 @@ export function NumberField({
   disabled?: boolean;
   width?: number;
 }) {
+  const name = useFieldName();
   const [text, setText] = useState(value?.toString() ?? '');
   useEffect(() => setText(value?.toString() ?? ''), [value]);
 
@@ -52,7 +57,7 @@ export function NumberField({
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
       sx={{ width }}
       slotProps={{
-        htmlInput: { min, max },
+        htmlInput: { min, max, 'aria-labelledby': name },
         input: unit ? { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> } : undefined,
       }}
     />
@@ -64,18 +69,30 @@ export function ChoiceField<T extends string>({
   value,
   options,
   onChange,
+  onOpen,
   disabled,
   minWidth = 200,
 }: {
   value: T;
   options: Array<{ value: T; label: string; disabled?: boolean }>;
   onChange: (value: T) => void;
+  onOpen?: () => void;
   disabled?: boolean;
   minWidth?: number;
 }) {
+  const name = useFieldName();
   return (
     // displayEmpty: an option may be "" (like "automatic"), and still shows its label.
-    <Select size="small" value={value} displayEmpty disabled={disabled} onChange={(e) => onChange(e.target.value as T)} sx={{ minWidth }}>
+    <Select
+      size="small"
+      labelId={name}
+      value={value}
+      displayEmpty
+      disabled={disabled}
+      onOpen={onOpen}
+      onChange={(e) => onChange(e.target.value as T)}
+      sx={{ minWidth }}
+    >
       {options.map((o) => (
         <MenuItem key={o.value} value={o.value} disabled={o.disabled}>
           {o.label}
@@ -83,4 +100,10 @@ export function ChoiceField<T extends string>({
       ))}
     </Select>
   );
+}
+
+/** On or off. */
+export function SwitchField({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  const name = useFieldName();
+  return <Switch checked={checked} onChange={(e) => onChange(e.target.checked)} slotProps={{ input: { 'aria-labelledby': name } }} />;
 }

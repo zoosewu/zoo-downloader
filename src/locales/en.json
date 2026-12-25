@@ -12,6 +12,7 @@
     "back": "Back"
   },
   "downloads": {
+    "list": "Downloads",
     "addDownload": "Add Download",
     "noTasks": "No download tasks",
     "urlLabel": "Download URL",
@@ -57,6 +58,7 @@
       "awayMode": "Away"
     },
     "details": {
+      "title": "Details",
       "selectItem": "Please select a download item to view details",
       "basicInfo": "Basic Info",
       "segmentVisualization": "Blocks",
@@ -80,7 +82,8 @@
       "directDownload": "Direct download",
       "pageUrl": "Found on",
       "note": "Note",
-      "notePlaceholder": "Write a note; saved when you leave the field"
+      "notePlaceholder": "Write a note; saved when you leave the field",
+      "resize": "Resize the details"
     },
     "state": {
       "scheduled": "Scheduled",
@@ -124,11 +127,7 @@
       "restart": "Download again from the start",
       "categories": "Categories",
       "removeWithFile": "Delete File…",
-      "deleteTitle": "Delete files",
-      "deleteConfirm": "Move {{count}} downloaded file(s) to the Recycle Bin and remove the downloads?",
-      "deleteAction": "Delete",
       "speedLimit": "Speed limit…",
-      "deleteConfirmPermanent": "Delete {{count}} downloaded files for good and remove these downloads?",
       "refreshLink": "Get a new link",
       "export": "Export list…",
       "exportJson": "Zoo Downloader list (JSON)",
@@ -154,6 +153,11 @@
       "moveLeft": "Move left",
       "moveRight": "Move right",
       "reset": "Reset columns"
+    },
+    "remove": {
+      "title": "Remove downloads ({{count}})?",
+      "withFiles": "Also move downloaded files to the Recycle Bin ({{count}})",
+      "withFilesPermanent": "Also delete downloaded files for good ({{count}})"
     }
   },
   "settings": {
@@ -481,7 +485,9 @@
     "folder": "Save in",
     "folderPlaceholder": "Unchanged; a relative path goes inside the download folder",
     "moveUp": "Move up",
-    "moveDown": "Move down"
+    "moveDown": "Move down",
+    "ruleKind": "Rule type",
+    "ruleTarget": "Match against"
   },
   "addWindow": {
     "pastePlaceholder": "Paste or type a link; pasting several adds them all, or drag links into the window",
@@ -608,5 +614,12 @@
     "proxy": {
       "title": "Proxies"
     }
+  },
+  "announce": {
+    "added": "Downloads added: {{count}}.",
+    "completed": "{{name}} finished downloading.",
+    "completedMany": "Downloads finished: {{count}}.",
+    "failed": "{{name}} failed to download.",
+    "failedMany": "Downloads failed: {{count}}."
   }
 }

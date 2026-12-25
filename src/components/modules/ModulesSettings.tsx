@@ -6,10 +6,6 @@ import {
   Button,
   Chip,
   CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
   Checkbox,
   FormControlLabel,
   IconButton,
@@ -32,9 +28,11 @@ import { useSiteModules } from '../../hooks/useSiteModules';
 import { settingsAtom } from '../../stores/settingsStore';
 import { useInstall } from './ConsentDialog';
 import CredentialsDialog from './CredentialsDialog';
+import ConfirmDialog from '../ConfirmDialog';
 import Toast, { type ToastMessage } from '../Toast';
 import { localized } from '../../utils/localized';
 import { SectionedPanel, SettingRow, SettingsGroup } from '../settings/layout';
+import { SwitchField } from '../settings/fields';
 import { useUpdateSettings } from '../../hooks/useUpdateSettings';
 
 export default function ModulesSettings() {
@@ -105,7 +103,7 @@ function Installed({
       <SettingsGroup>
         <SettingRow
           label={t('modules.installed.checkOnStart')}
-          control={<Switch checked={settings.checkModuleUpdates} onChange={(e) => update({ checkModuleUpdates: e.target.checked })} />}
+          control={<SwitchField checked={settings.checkModuleUpdates} onChange={(checkModuleUpdates) => update({ checkModuleUpdates })} />}
         />
       </SettingsGroup>
       {modules.length === 0 && (
@@ -141,7 +139,7 @@ function Installed({
               )}
               <Tooltip title={t('modules.installed.moveUp')}>
                 <span>
-                  <IconButton size="small" disabled={index === 0} onClick={run(() => backend.modules.move(m.key, index - 1))}>
+                  <IconButton size="small" aria-label={t('modules.installed.moveUp')} disabled={index === 0} onClick={run(() => backend.modules.move(m.key, index - 1))}>
                     <UpIcon fontSize="small" />
                   </IconButton>
                 </span>
@@ -150,6 +148,7 @@ function Installed({
                 <span>
                   <IconButton
                     size="small"
+                    aria-label={t('modules.installed.moveDown')}
                     disabled={index === modules.length - 1}
                     onClick={run(() => backend.modules.move(m.key, index + 1))}
                   >
@@ -169,7 +168,11 @@ function Installed({
                   <RemoveIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
-              <Switch checked={m.enabled} onChange={run(() => backend.modules.setEnabled(m.key, !m.enabled))} />
+              <Switch
+                checked={m.enabled}
+                onChange={run(() => backend.modules.setEnabled(m.key, !m.enabled))}
+                slotProps={{ input: { 'aria-label': m.name } }}
+              />
             </Box>
             <FormControlLabel
               sx={{ mt: 0.5 }}
@@ -204,26 +207,13 @@ function Installed({
         );
       })}
       <CredentialsDialog module={editing} onClose={() => setCredentials(null)} />
-      {removing && (
-        <Dialog open onClose={() => setRemoving(null)}>
-          <DialogContent>
-            <DialogContentText>{t('modules.installed.confirmRemove', { name: removing.name })}</DialogContentText>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setRemoving(null)}>{t('common.cancel')}</Button>
-            <Button
-              color="error"
-              onClick={() => {
-                const key = removing.key;
-                setRemoving(null);
-                run(() => backend.modules.remove(key))();
-              }}
-            >
-              {t('modules.installed.remove')}
-            </Button>
-          </DialogActions>
-        </Dialog>
-      )}
+      <ConfirmDialog
+        open={removing !== null}
+        text={t('modules.installed.confirmRemove', { name: removing?.name })}
+        action={t('modules.installed.remove')}
+        onConfirm={run(() => backend.modules.remove(removing!.key))}
+        onClose={() => setRemoving(null)}
+      />
     </Stack>
   );
 }
@@ -269,7 +259,7 @@ function Sources({ sources, run }: { sources: SourceInfo[]; run: Run }) {
         </Button>
         <Tooltip title={t('modules.sources.refresh')}>
           <span>
-            <IconButton onClick={refresh} disabled={refreshing}>
+            <IconButton aria-label={t('modules.sources.refresh')} onClick={refresh} disabled={refreshing}>
               {refreshing ? <CircularProgress size={20} /> : <RefreshIcon />}
             </IconButton>
           </span>

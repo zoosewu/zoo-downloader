@@ -1,10 +1,10 @@
 // Speed limits in KB/s: the overall one (settings, the footer), the overall one while the user is
 // away, and a download's own (its menu).
-import type React from 'react';
+import { useId, type ReactNode } from 'react';
 import { Box, Popover, Typography, type PopoverProps } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
-import { ChoiceField, NumberField } from './settings/fields';
+import { ChoiceField, FieldName, NumberField } from './settings/fields';
 import { settingsAtom } from '../stores/settingsStore';
 import { useUpdateSettings } from '../hooks/useUpdateSettings';
 import { useAway } from '../hooks/useAway';
@@ -103,13 +103,18 @@ export function SpeedLimitPopover({
   remembered?: number | null;
   onChange: (kbps: number | null) => void;
   /** Under the field. */
-  children?: React.ReactNode;
+  children?: ReactNode;
 } & Pick<PopoverProps, 'open' | 'onClose' | 'anchorEl' | 'anchorReference' | 'anchorPosition' | 'anchorOrigin' | 'transformOrigin'>) {
+  const name = useId();
   return (
-    <Popover {...popover}>
+    <Popover {...popover} slotProps={{ paper: { role: 'dialog', 'aria-labelledby': name } }}>
       <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-        <Typography variant="subtitle2">{label}</Typography>
-        <SpeedLimitField value={value} remembered={remembered} onChange={onChange} />
+        <Typography id={name} variant="subtitle2">
+          {label}
+        </Typography>
+        <FieldName value={name}>
+          <SpeedLimitField value={value} remembered={remembered} onChange={onChange} />
+        </FieldName>
         {children}
       </Box>
     </Popover>

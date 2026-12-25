@@ -53,7 +53,7 @@ export default function SourceChangedPrompt() {
         </Dialog>
       )}
       {error && (
-        <Dialog open onClose={() => setError(null)}>
+        <Dialog open onClose={() => setError(null)} slotProps={{ paper: { 'aria-label': t('downloads.sourceChanged.title') } }}>
           <DialogContent>{error}</DialogContent>
           <DialogActions>
             <Button onClick={() => setError(null)}>{t('common.close')}</Button>

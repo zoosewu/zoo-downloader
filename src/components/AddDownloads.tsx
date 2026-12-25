@@ -328,7 +328,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
     const picked = files.filter((r) => r.selected);
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 0.5, py: 0.25, borderBottom: 1, borderColor: 'divider', bgcolor: 'action.hover' }}>
-        <IconButton onClick={() => toggleGroup(group.key)}>
+        <IconButton aria-expanded={!group.collapsed} aria-label={hostOf(group.url)} onClick={() => toggleGroup(group.key)}>
           {group.collapsed ? <CollapsedIcon fontSize="small" /> : <ExpandIcon fontSize="small" />}
         </IconButton>
         <Tooltip title={t('addWindow.selectFiles')}>
@@ -370,7 +370,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
       onDrop={onDrop}
     >
       {/* Input: one line; pasting several links adds them all to the list. */}
-      <Box sx={{ ...fixed, display: 'flex', gap: 0.75, p: 1, alignItems: 'center', borderBottom: 1 }}>
+      <Box sx={{ borderBottom: 1, ...fixed, display: 'flex', gap: 0.75, p: 1, alignItems: 'center' }}>
         <TextField
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -385,7 +385,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
           placeholder={t('addWindow.pastePlaceholder')}
           fullWidth
           autoFocus
-          slotProps={{ htmlInput: { spellCheck: false } }}
+          slotProps={{ htmlInput: { spellCheck: false, 'aria-label': t('addWindow.pastePlaceholder') } }}
         />
         <Button variant="outlined" onClick={addInput} disabled={linksIn(input).length === 0}>
           {t('addWindow.add')}
@@ -418,12 +418,17 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
                       py: 0.75,
                       borderBottom: 1,
                       borderColor: 'divider',
-                      '&:hover .remove': { visibility: 'visible' },
+                      '&:hover .remove, .remove:focus-visible': { opacity: 1 },
                     }}
                   >
                     <Box sx={{ minWidth: 0, display: 'flex', alignItems: 'flex-start', gap: 0.5, pl: group ? 3 : 0 }}>
                       {group && (
-                        <Checkbox sx={{ p: 0.5 }} checked={row.selected} onChange={(e) => update(row.key, { selected: e.target.checked })} />
+                        <Checkbox
+                          sx={{ p: 0.5 }}
+                          checked={row.selected}
+                          onChange={(e) => update(row.key, { selected: e.target.checked })}
+                          slotProps={{ input: { 'aria-label': row.filename || row.url } }}
+                        />
                       )}
                       <Box sx={{ minWidth: 0, flex: 1 }}>
                         <TextField
@@ -433,7 +438,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
                           onBlur={() => !row.tagsEdited && row.filenameEdited && inspect(row.key, row.url, row.filename.trim() || null)}
                           fullWidth
                           variant="standard"
-                          slotProps={{ htmlInput: { spellCheck: false } }}
+                          slotProps={{ htmlInput: { spellCheck: false, 'aria-label': t('downloads.details.filename') } }}
                         />
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25, minWidth: 0 }}>
                           {row.headers.length > 0 && (
@@ -471,6 +476,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
                       variant="standard"
                       value={row.tags}
                       displayEmpty
+                      inputProps={{ 'aria-label': t('downloads.menu.categories') }}
                       disabled={categories.length === 0}
                       onChange={(e) => update(row.key, { tags: typeof e.target.value === 'string' ? [] : e.target.value, tagsEdited: true })}
                       renderValue={(tags) =>
@@ -487,13 +493,13 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
                     >
                       {categories.map((c) => (
                         <MenuItem key={c.id} value={c.id} sx={{ py: 0 }}>
-                          <Checkbox checked={row.tags.includes(c.id)} sx={{ p: 0.5, mr: 0.5 }} />
+                          <Checkbox checked={row.tags.includes(c.id)} tabIndex={-1} sx={{ p: 0.5, mr: 0.5 }} slotProps={{ input: { 'aria-hidden': true } }} />
                           <ListItemText primary={c.name} />
                         </MenuItem>
                       ))}
                     </Select>
                     <Tooltip title={t('addWindow.remove')}>
-                      <IconButton className="remove" sx={{ visibility: 'hidden' }} onClick={() => setRows((all) => all.filter((r) => r.key !== row.key))}>
+                      <IconButton className="remove" sx={{ opacity: 0 }} onClick={() => setRows((all) => all.filter((r) => r.key !== row.key))}>
                         <RemoveIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
@@ -506,7 +512,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
       </Box>
 
       {/* Options for every row: fixed at the bottom. */}
-      <Box sx={{ ...fixed, borderTop: 1, p: 1, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.75, alignItems: 'center' }}>
+      <Box sx={{ borderTop: 1, ...fixed, p: 1, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.75, alignItems: 'center' }}>
         <Typography variant="body2" color="text.secondary">
           {t('addWindow.saveTo')}
         </Typography>
@@ -535,7 +541,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
           {t('addWindow.start')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <RadioGroup row value={start} onChange={(e) => setStart(e.target.value as Start)}>
+          <RadioGroup row aria-label={t('addWindow.start')} value={start} onChange={(e) => setStart(e.target.value as Start)}>
             <FormControlLabel value="now" control={<Radio />} label={t('addWindow.startNow')} />
             <FormControlLabel value="paused" control={<Radio />} label={t('addWindow.startPaused')} />
             <FormControlLabel value="at" control={<Radio />} label={t('addWindow.startAt')} />
@@ -546,6 +552,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
             disabled={start !== 'at'}
             onChange={(e) => setScheduleAt(e.target.value)}
             sx={{ width: 220 }}
+            slotProps={{ htmlInput: { 'aria-label': t('addWindow.startAt') } }}
           />
           <Box sx={{ flex: 1 }} />
           <Button color="inherit" onClick={() => setEditingHeaders(true)}>
@@ -556,7 +563,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
         <Typography variant="body2" color="text.secondary">
           {t('downloads.details.note')}
         </Typography>
-        <TextField value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('addWindow.notePlaceholder')} fullWidth />
+        <TextField value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('addWindow.notePlaceholder')} fullWidth slotProps={{ htmlInput: { 'aria-label': t('downloads.details.note') } }} />
 
         {/* An error takes the count's place, so the list above does not move. */}
         <Box sx={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 1, pt: 0.5 }}>
@@ -592,6 +599,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
  * an imported list) or the user asks for it, and its list lives only while it is open.
  */
 const AddDownloadsDialog: React.FC = () => {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [initial, setInitial] = useState<AddItem[]>([]);
 
@@ -627,7 +635,7 @@ const AddDownloadsDialog: React.FC = () => {
       onClose={(_, reason) => reason !== 'backdropClick' && close()}
       maxWidth="md"
       fullWidth
-      slotProps={{ paper: { sx: { height: 'min(600px, calc(100% - 64px))' } } }}
+      slotProps={{ paper: { 'aria-label': t('downloads.addDownload'), sx: { height: 'min(600px, calc(100% - 64px))' } } }}
     >
       {open && <AddDownloads initial={initial} onClose={close} />}
     </Dialog>

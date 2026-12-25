@@ -1,6 +1,6 @@
 // Settings → Downloads: where and how fast, what happens to new links, how particular sites are
 // downloaded, the browser extension, and retrying.
-import { Box, Button, Switch, Typography } from '@mui/material';
+import { Box, Button, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -8,7 +8,7 @@ import { settingsAtom } from '../stores/settingsStore';
 import BrowserExtensionSection from './BrowserExtensionSection';
 import SiteSettings from './SiteSettings';
 import { SectionedPanel, SettingRow, SettingsGroup } from './settings/layout';
-import { ChoiceField, NumberField } from './settings/fields';
+import { ChoiceField, NumberField, SwitchField } from './settings/fields';
 import { AwayLimitField, SpeedLimitField, useOverallSpeedLimit } from './SpeedLimit';
 import { useAway } from '../hooks/useAway';
 import { useUpdateSettings } from '../hooks/useUpdateSettings';
@@ -151,7 +151,7 @@ function Retry() {
     <SettingsGroup>
       <SettingRow
         label={t('settings.autoRetry')}
-        control={<Switch checked={settings.autoRetryEnabled} onChange={(e) => update({ autoRetryEnabled: e.target.checked })} />}
+        control={<SwitchField checked={settings.autoRetryEnabled} onChange={(autoRetryEnabled) => update({ autoRetryEnabled })} />}
       />
       <SettingRow
         label={t('settings.maxRetryCount')}

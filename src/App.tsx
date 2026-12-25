@@ -26,6 +26,7 @@ import { useAwaySync } from './hooks/useAway';
 import { WhenDoneCountdown } from './components/WhenDone';
 import RelocatePrompt from './components/RelocatePrompt';
 import PermanentDeletePrompt from './components/PermanentDeletePrompt';
+import Announcer from './components/Announcer';
 import CaptchaDialog from './components/CaptchaDialog';
 import ErrorBoundary from './components/ErrorBoundary';
 import AddDownloadsDialog from './components/AddDownloads';
@@ -130,6 +131,7 @@ function App() {
         {/* Global Footer */}
         <Footer />
 
+        <Announcer ready={tauriReady} />
         {/* A broken dialog leaves the list usable. */}
         <ErrorBoundary>
           <AddDownloadsDialog />

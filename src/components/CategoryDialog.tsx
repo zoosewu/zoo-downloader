@@ -149,7 +149,7 @@ const CategoryDialog: React.FC<Props> = ({ category, onClose, onSave }) => {
             <Typography variant="body2" color="text.secondary">
               {t('categories.rules')}
             </Typography>
-            <ToggleButtonGroup exclusive color="primary" value={matching} onChange={(_, v: Matching | null) => v && setMatching(v)}>
+            <ToggleButtonGroup aria-label={t('categories.rules')} exclusive color="primary" value={matching} onChange={(_, v: Matching | null) => v && setMatching(v)}>
               <ToggleButton value="all" sx={{ py: 0.25, px: 1, textTransform: 'none' }}>
                 {t('categories.matchAll')}
               </ToggleButton>
@@ -166,6 +166,7 @@ const CategoryDialog: React.FC<Props> = ({ category, onClose, onSave }) => {
                 value={rule.kind}
                 onChange={(e) => change(index, { kind: e.target.value as Kind })}
                 sx={{ width: 130, flexShrink: 0 }}
+                slotProps={{ htmlInput: { 'aria-label': t('categories.ruleKind') } }}
               >
                 {KINDS.map((k) => (
                   <MenuItem key={k} value={k}>
@@ -179,6 +180,7 @@ const CategoryDialog: React.FC<Props> = ({ category, onClose, onSave }) => {
                   value={rule.target}
                   onChange={(e) => change(index, { target: e.target.value as Target })}
                   sx={{ width: 90, flexShrink: 0 }}
+                  slotProps={{ htmlInput: { 'aria-label': t('categories.ruleTarget') } }}
                 >
                   <MenuItem value="filename">{t('categories.target.filename')}</MenuItem>
                   <MenuItem value="url">{t('categories.target.url')}</MenuItem>
@@ -189,7 +191,7 @@ const CategoryDialog: React.FC<Props> = ({ category, onClose, onSave }) => {
                 placeholder={placeholder(rule.kind)}
                 onChange={(e) => change(index, { text: e.target.value })}
                 sx={{ flex: 1 }}
-                slotProps={{ htmlInput: { spellCheck: false, style: rule.kind === 'regex' ? { fontFamily: 'Consolas, monospace' } : undefined } }}
+                slotProps={{ htmlInput: { 'aria-label': t(`categories.kind.${rule.kind}`), spellCheck: false, style: rule.kind === 'regex' ? { fontFamily: 'Consolas, monospace' } : undefined } }}
               />
               <Tooltip title={t('categories.removeRule')}>
                 <IconButton onClick={() => setRules((all) => all.filter((_, i) => i !== index))}>

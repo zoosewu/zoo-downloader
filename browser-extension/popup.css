@@ -2,14 +2,14 @@
 :root {
   color-scheme: light dark;
   --muted: hsl(220 5% 62%);
-  --ok: hsl(165 72% 33%);
+  --ok: hsl(165 72% 28%);
   --bad: hsl(355 72% 33%);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --muted: hsl(220 4% 43%);
     --ok: hsl(165 62% 58%);
-    --bad: hsl(355 62% 58%);
+    --bad: hsl(355 62% 61%);
   }
 }
 body {

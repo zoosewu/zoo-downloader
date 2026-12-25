@@ -12,6 +12,7 @@
     "back": "戻る"
   },
   "downloads": {
+    "list": "ダウンロード一覧",
     "addDownload": "ダウンロードを追加",
     "noTasks": "ダウンロードタスクがありません",
     "urlLabel": "ダウンロードURL",
@@ -57,6 +58,7 @@
       "awayMode": "離席中"
     },
     "details": {
+      "title": "詳細",
       "selectItem": "詳細を表示するにはダウンロード項目を選択してください",
       "basicInfo": "基本情報",
       "segmentVisualization": "ブロック",
@@ -80,7 +82,8 @@
       "directDownload": "直接ダウンロード",
       "pageUrl": "リンク元のページ",
       "note": "メモ",
-      "notePlaceholder": "メモを入力（欄を離れると保存）"
+      "notePlaceholder": "メモを入力（欄を離れると保存）",
+      "resize": "詳細の高さを変更"
     },
     "state": {
       "scheduled": "予約済み",
@@ -124,11 +127,7 @@
       "restart": "最初からダウンロード",
       "categories": "カテゴリ",
       "removeWithFile": "ファイルを削除…",
-      "deleteTitle": "ファイルを削除",
-      "deleteConfirm": "ダウンロード済みの {{count}} 個のファイルをごみ箱に移し、ダウンロードを削除しますか？",
-      "deleteAction": "削除",
       "speedLimit": "速度制限…",
-      "deleteConfirmPermanent": "ダウンロードした {{count}} 個のファイルを完全に削除し、これらのダウンロードを削除しますか？",
       "refreshLink": "ダウンロードリンクを再取得",
       "export": "リストをエクスポート…",
       "exportJson": "Zoo Downloader リスト (JSON)",
@@ -154,6 +153,11 @@
       "moveLeft": "左へ移動",
       "moveRight": "右へ移動",
       "reset": "列を既定に戻す"
+    },
+    "remove": {
+      "title": "{{count}} 件のダウンロードを削除しますか？",
+      "withFiles": "ダウンロード済みの {{count}} 個のファイルもごみ箱に移す",
+      "withFilesPermanent": "ダウンロード済みの {{count}} 個のファイルも完全に削除する"
     }
   },
   "settings": {
@@ -481,7 +485,9 @@
     "folder": "保存先",
     "folderPlaceholder": "変更なし。相対パスはダウンロードフォルダーの中に",
     "moveUp": "上へ",
-    "moveDown": "下へ"
+    "moveDown": "下へ",
+    "ruleKind": "ルールの種類",
+    "ruleTarget": "照合の対象"
   },
   "addWindow": {
     "pastePlaceholder": "リンクを貼り付けまたは入力。複数貼り付けると全部追加、ウィンドウへのドラッグも可",
@@ -608,5 +614,12 @@
     "proxy": {
       "title": "プロキシ"
     }
+  },
+  "announce": {
+    "added": "{{count}} 件のダウンロードを追加しました。",
+    "completed": "{{name}} のダウンロードが完了しました。",
+    "completedMany": "{{count}} 件のダウンロードが完了しました。",
+    "failed": "{{name}} のダウンロードに失敗しました。",
+    "failedMany": "{{count}} 件のダウンロードに失敗しました。"
   }
 }

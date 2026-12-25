@@ -21,6 +21,8 @@ interface TabPanelProps {
   value: number;
 }
 
+const tab = (index: number) => ({ id: `settings-tab-${index}`, 'aria-controls': `settings-tabpanel-${index}` });
+
 function TabPanel(props: TabPanelProps) {
   const { children, value, index, ...other } = props;
 
@@ -56,13 +58,13 @@ export default function SettingsPage() {
               <ArrowBackIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Tabs value={currentTab} onChange={handleTabChange} sx={{ flex: 1, alignSelf: 'flex-end' }}>
-            <Tab label={t('settings.general')} />
-            <Tab label={t('settings.downloads')} />
-            <Tab label={t('settings.network')} />
-            <Tab label={t('modules.title')} />
-            <Tab label={t('settings.advanced')} />
-            <Tab label={t('about.title')} />
+          <Tabs value={currentTab} onChange={handleTabChange} aria-label={t('settings.title')} sx={{ flex: 1, alignSelf: 'flex-end' }}>
+            <Tab label={t('settings.general')} {...tab(0)} />
+            <Tab label={t('settings.downloads')} {...tab(1)} />
+            <Tab label={t('settings.network')} {...tab(2)} />
+            <Tab label={t('modules.title')} {...tab(3)} />
+            <Tab label={t('settings.advanced')} {...tab(4)} />
+            <Tab label={t('about.title')} {...tab(5)} />
           </Tabs>
         </>
       }

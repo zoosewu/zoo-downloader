@@ -2,6 +2,7 @@
 import { Autocomplete, TextField } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { USER_AGENT_PRESETS } from '../utils/userAgents';
+import { useFieldName } from './settings/fields';
 
 interface UserAgentFieldProps {
   value: string;
@@ -15,6 +16,7 @@ interface UserAgentFieldProps {
 
 export default function UserAgentField({ value, onChange, placeholder, helperText, bare }: UserAgentFieldProps) {
   const { t } = useTranslation();
+  const name = useFieldName();
   return (
     <Autocomplete
       freeSolo
@@ -36,6 +38,10 @@ export default function UserAgentField({ value, onChange, placeholder, helperTex
           helperText={helperText}
           margin={bare ? 'none' : 'normal'}
           fullWidth
+          slotProps={{
+            ...params.slotProps,
+            htmlInput: { ...params.slotProps.htmlInput, 'aria-labelledby': bare ? name : undefined },
+          }}
         />
       )}
     />

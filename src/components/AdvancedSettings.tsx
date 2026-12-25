@@ -6,6 +6,7 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { backend, type ImportPreview } from '../backend';
 import PropertyList from './PropertyList';
+import ConfirmDialog from './ConfirmDialog';
 import { settingsAtom } from '../stores/settingsStore';
 import UserAgentField from './UserAgentField';
 import { SectionedPanel, SettingRow, SettingsGroup } from './settings/layout';
@@ -130,23 +131,13 @@ function SettingsFile() {
         />
       </SettingsGroup>
       {pending && <ImportDialog preview={pending.preview} onCancel={() => setPending(null)} onImport={() => importFile(pending.path)} />}
-      <Dialog open={confirmReset} onClose={() => setConfirmReset(false)}>
-        <DialogContent>
-          <DialogContentText>{t('settings.confirmReset')}</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirmReset(false)}>{t('common.cancel')}</Button>
-          <Button
-            color="warning"
-            onClick={() => {
-              setConfirmReset(false);
-              reset();
-            }}
-          >
-            {t('settings.reset')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmReset}
+        text={t('settings.confirmReset')}
+        action={t('settings.reset')}
+        onConfirm={reset}
+        onClose={() => setConfirmReset(false)}
+      />
     </>
   );
 }

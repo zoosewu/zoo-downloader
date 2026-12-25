@@ -13,6 +13,7 @@ import ImportListButton from './ImportListButton';
 import { useSelectedDownload, useSelectedTask } from '../hooks/useSelectedDownload';
 import { backend } from '../backend';
 import UpdateBanner from './UpdateBanner';
+import RemovePrompt from './RemovePrompt';
 
 /** The panel is the only part of the list that follows the selected task's progress. */
 const SelectedTaskPanel: React.FC = () => <DownloadDetailPanel task={useSelectedTask()} />;
@@ -24,6 +25,7 @@ interface DownloadListProps {
 
 const MIN_PANEL_HEIGHT = 200; // Minimum height for detail panel
 const DEFAULT_PANEL_HEIGHT = 300; // Default height for detail panel
+const MIN_TABLE_HEIGHT = 200;
 
 const DownloadList: React.FC<DownloadListProps> = ({
   className,
@@ -35,6 +37,12 @@ const DownloadList: React.FC<DownloadListProps> = ({
   const [panelHeight, setPanelHeight] = useState(DEFAULT_PANEL_HEIGHT);
   const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  /** The panel's height, leaving room for the table. */
+  const resizePanel = (height: number) => {
+    const room = (containerRef.current?.clientHeight ?? Infinity) - MIN_TABLE_HEIGHT;
+    setPanelHeight(Math.max(MIN_PANEL_HEIGHT, Math.min(height, room)));
+  };
 
   // Handle resize drag
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -48,13 +56,7 @@ const DownloadList: React.FC<DownloadListProps> = ({
       if (!isDragging || !containerRef.current) return;
 
       const containerRect = containerRef.current.getBoundingClientRect();
-      const newHeight = containerRect.bottom - e.clientY;
-
-      // Constrain panel height
-      const maxHeight = containerRect.height - 200; // Leave at least 200px for table
-      const constrainedHeight = Math.max(MIN_PANEL_HEIGHT, Math.min(newHeight, maxHeight));
-
-      setPanelHeight(constrainedHeight);
+      resizePanel(containerRect.bottom - e.clientY);
     };
 
     const handleMouseUp = () => {
@@ -115,13 +117,26 @@ const DownloadList: React.FC<DownloadListProps> = ({
       {selectedTaskId && (
         <>
           <Divider
+            component="div"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label={t('downloads.details.resize')}
+            aria-valuenow={panelHeight}
+            aria-valuemin={MIN_PANEL_HEIGHT}
+            tabIndex={0}
+            onKeyDown={(e: React.KeyboardEvent) => {
+              const by = { ArrowUp: 20, ArrowDown: -20 }[e.key];
+              if (!by) return;
+              e.preventDefault();
+              resizePanel(panelHeight + by);
+            }}
             onMouseDown={handleMouseDown}
             sx={{
               height: 4,
               cursor: 'ns-resize',
               border: 0,
               backgroundColor: isDragging ? 'primary.main' : 'divider',
-              '&:hover': { backgroundColor: 'primary.main' },
+              '&:hover, &:focus-visible': { backgroundColor: 'primary.main', outline: 'none' },
               transition: 'background-color 0.15s',
             }}
           />
@@ -140,6 +155,7 @@ const DownloadList: React.FC<DownloadListProps> = ({
       )}
       {/* Floats over the content's bottom-right corner: takes no room (zoo-release UI.md §1). */}
       <UpdateBanner />
+      <RemovePrompt onError={onControlError} />
       </Box>
       </Box>
     </Box>

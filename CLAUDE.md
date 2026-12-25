@@ -571,8 +571,9 @@ chmod +x .git/hooks/pre-commit
 
 ### Theme Support
 
-所有顏色由 `src/styles/theme.ts` 的一個品牌色相（`BRAND_HUE` = 165，圖示的青綠）推導：狀態色與品牌同飽和度、同亮度，只轉色相（info 偏藍 +40、warning 琥珀 −125、error 玫瑰 −170）；success 就是品牌色。品牌色是重點色，只占畫面約兩到三成（主要按鈕、分頁、勾選框、選取、焦點、連結）；背景、文字、分隔線、滑過是中性冷灰（`GREY_HUE` = 220，飽和度很低），不帶綠（2026-11-17 使用者要求）。
+所有顏色由 `src/styles/theme.ts` 的一個品牌色相（`BRAND_HUE` = 165，圖示的青綠）推導：狀態色與品牌同飽和度、亮度相近，只轉色相（亮度差只為了對比；info 偏藍 +40、warning 琥珀 −125、error 玫瑰 −170）；success 就是品牌色。品牌色是重點色，只占畫面約兩到三成（主要按鈕、分頁、勾選框、選取、焦點、連結）；背景、文字、分隔線、滑過是中性冷灰（`GREY_HUE` = 220，飽和度很低），不帶綠（2026-11-17 使用者要求）。
 - 主題設定是淺色／深色／跟隨系統（新安裝預設），元件用 `useAppTheme()`；介面大小（80–200%）是 WebView zoom，由 `app_window::apply` 套用。
+- 無障礙（2026-12-25）：表格鍵盤操作在 `DownloadTable`（規則在 `utils/selection.ts`）；設定頁的欄位名稱由 `SettingRow` 經 `FieldName` 提供，控制項用 `settings/fields.tsx` 的共用元件就有名稱；只有圖示的按鈕用 `Tooltip`（隔著 `<span>` 時要自己加 `aria-label`）；沒有標題的確認用 `ConfirmDialog`；螢幕閱讀器的朗讀只在 `Announcer`（完成、失敗、加入）。顏色對比與名稱由 `accessibility.test.tsx` 檢查。
 - 圖示逐一匯入（`import X from '@mui/icons-material/X'`），不要從總入口匯入：那會載入上萬個檔案，測試與開發版啟動慢到數分鐘。
 - 元件只用調色盤名稱（`primary`、`info`、`success`、`warning`、`error`、`text.*`、`divider`、`action.*`），**不寫色碼、不寫 CSS 檔**。canvas 等需要實際色值的地方用 `useTheme()` 取。
 - 任務狀態：下載中 `info`、已暫停 `warning`、失敗 `error`；已完成是常態，用中性外框標籤與灰色進度條，其餘中性。

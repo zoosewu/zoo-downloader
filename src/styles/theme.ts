@@ -21,12 +21,14 @@ const hsl = (h: number, s: number, l: number) => `hsl(${h}, ${s}%, ${l}%)`;
 function tones(dark: boolean) {
   // Same saturation and lightness per mode, so no color shouts louder than the brand.
   const [s, l] = dark ? [62, 58] : [72, 33];
-  const tone = (offset: number) => hsl((BRAND_HUE + offset + 360) % 360, s, l);
+  // At one lightness green looks lighter than the rest and red darker: `by` makes up for it
+  // where the color would not read as text (a contrast of 4.5, held by a test).
+  const tone = (offset: number, by = 0) => hsl((BRAND_HUE + offset + 360) % 360, s, l + by);
   return {
-    primary: tone(0),
+    primary: tone(0, dark ? 0 : -5),
     info: tone(40),
     warning: tone(-125),
-    error: tone(-170),
+    error: tone(-170, dark ? 3 : 0),
   };
 }
 
@@ -39,6 +41,8 @@ function appTheme(mode: PaletteMode): Theme {
     shape: { borderRadius: 4 },
     palette: {
       mode,
+      // Black text on a color where white is hard to read.
+      contrastThreshold: 4.5,
       primary: { main: t.primary },
       secondary: { main: t.info },
       // Finished is the brand's own color; running is told apart by `info`.
@@ -68,11 +72,14 @@ function appTheme(mode: PaletteMode): Theme {
   const { palette } = base;
 
   return createTheme(base, {
+    // MUI's own transitions stop when the system asks for less motion; the page's are below.
+    motion: { reducedMotion: 'system' },
     components: {
       MuiCssBaseline: {
         styleOverrides: {
           body: { userSelect: 'none', overscrollBehavior: 'none' },
           'input, textarea, [contenteditable]': { userSelect: 'text' },
+          '@media (prefers-reduced-motion: reduce)': { '*, *::before, *::after': { transition: 'none !important', scrollBehavior: 'auto !important' } },
           '*::-webkit-scrollbar': { width: 10, height: 10 },
           '*::-webkit-scrollbar-thumb': {
             backgroundColor: alpha(palette.text.primary, 0.18),

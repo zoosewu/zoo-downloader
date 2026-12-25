@@ -7,6 +7,7 @@ import type { Task, TaskId } from '../backend';
 import { tasksByIdAtom, orderedIds, selectionAtom, type TaskMap } from './downloadStore';
 import { currentPageAtom } from './navigationStore';
 import { settingsAtom } from './settingsStore';
+import { afterRemoving } from '../utils/selection';
 import { sortAtom, type Sort } from './columnsStore';
 import { sortTasks } from '../utils/sortTasks';
 
@@ -129,4 +130,9 @@ export const focusTaskAtom = atom(null, (get, set, id: TaskId) => {
   if (!inView(task, get(viewAtom))) set(viewAtom, 'all');
   set(selectionAtom, { ids: [id], anchor: id });
   set(revealAtom, { id, n: (get(revealAtom)?.n ?? 0) + 1 });
+});
+
+/** The user removes these: a selection that goes with them moves to the next row. */
+export const selectAfterRemovingAtom = atom(null, (get, set, gone: TaskId[]) => {
+  set(selectionAtom, afterRemoving(get(selectionAtom), get(visibleTaskIdsAtom), gone));
 });

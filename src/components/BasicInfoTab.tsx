@@ -95,6 +95,7 @@ function NoteField({ task }: { task: Task }) {
       title={error ?? undefined}
       multiline
       maxRows={6}
+      slotProps={{ htmlInput: { 'aria-label': t('downloads.details.note') } }}
       fullWidth
       size="small"
     />

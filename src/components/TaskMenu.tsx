@@ -21,7 +21,7 @@ import { tasksByIdAtom, upsertTaskAtom } from '../stores/downloadStore';
 import { useCategories } from '../hooks/useCategories';
 import { useDownloadActions } from '../hooks/useDownloadActions';
 import { actionsFor, canRefreshLink, canRestart, type Action } from '../utils/taskActions';
-import DeleteFilesDialog from './DeleteFilesDialog';
+import { removingAtom } from './RemovePrompt';
 import { SpeedLimitPopover } from './SpeedLimit';
 import { useAway } from '../hooks/useAway';
 import { relocationsAtom } from './RelocatePrompt';
@@ -41,10 +41,10 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
   const byId = useAtomValue(tasksByIdAtom);
   const upsert = useSetAtom(upsertTaskAtom);
   const setRelocations = useSetAtom(relocationsAtom);
+  const setRemoving = useSetAtom(removingAtom);
   const actions = useDownloadActions();
   const { categories } = useCategories();
   const [categoriesAt, setCategoriesAt] = useState<HTMLElement | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const [limiting, setLimiting] = useState(false);
 
   const tasks = ids.map((id) => byId[id]).filter((task): task is Task => task !== undefined);
@@ -61,7 +61,6 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
   const resumable = can('resume');
   const retryable = can('retry');
   const restartable = tasks.filter((task) => canRestart(task.state));
-  const finished = tasks.filter((task) => task.state === 'completed');
   const only = tasks.length === 1 ? tasks[0] : null;
   const refreshable = only !== null && canRefreshLink(only);
 
@@ -119,7 +118,7 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
   return (
     <>
       <Menu
-        open={!confirming && !limiting}
+        open={!limiting}
         onClose={onClose}
         anchorReference="anchorPosition"
         anchorPosition={{ top: anchor.y, left: anchor.x }}
@@ -141,19 +140,26 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
         {item(t('downloads.menu.export'), () => exportList().catch(fail))}
         {item(t('downloads.menu.speedLimit'), () => setLimiting(true))}
         {categories.length > 0 && (
-          <MenuItem onClick={(e) => setCategoriesAt(e.currentTarget)}>
+          <MenuItem aria-haspopup="menu" onClick={(e) => setCategoriesAt(e.currentTarget)}>
             <ListItemText>{t('downloads.menu.categories')}</ListItemText>
             <SubmenuIcon fontSize="small" sx={{ ml: 2, color: 'text.secondary' }} />
           </MenuItem>
         )}
         <Divider />
 
-        {item(t('downloads.actions.remove'), run(tasks, (task) => actions.remove(task.id)))}
-        {finished.length > 0 && item(t('downloads.menu.removeWithFile'), () => setConfirming(true))}
+        {item(t('downloads.actions.remove'), () => {
+          onClose();
+          actions.removeAll(tasks).catch(fail);
+        })}
+        {tasks.some((task) => task.state === 'completed') &&
+          item(t('downloads.menu.removeWithFile'), () => {
+            onClose();
+            setRemoving(ids);
+          })}
       </Menu>
 
       <Menu
-        open={categoriesAt !== null && !confirming}
+        open={categoriesAt !== null}
         anchorEl={categoriesAt}
         onClose={() => setCategoriesAt(null)}
         anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
@@ -163,9 +169,15 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
           const all = tasks.every((task) => task.tags.includes(c.id));
           const some = !all && tasks.some((task) => task.tags.includes(c.id));
           return (
-            <MenuItem key={c.id} onClick={() => toggleCategory(c.id)} sx={{ py: 0 }}>
+            <MenuItem
+              key={c.id}
+              role="menuitemcheckbox"
+              aria-checked={some ? 'mixed' : all}
+              onClick={() => toggleCategory(c.id)}
+              sx={{ py: 0 }}
+            >
               <ListItemIcon>
-                <Checkbox edge="start" checked={all} indeterminate={some} tabIndex={-1} disableRipple sx={{ p: 0.5 }} />
+                <Checkbox edge="start" checked={all} indeterminate={some} tabIndex={-1} sx={{ p: 0.5 }} slotProps={{ input: { 'aria-hidden': true } }} />
               </ListItemIcon>
               <ListItemText>{c.name}</ListItemText>
             </MenuItem>
@@ -190,13 +202,6 @@ const TaskMenu: React.FC<{ anchor: MenuAnchor; ids: TaskId[]; onClose: () => voi
           />
         )}
       </SpeedLimitPopover>
-
-      <DeleteFilesDialog
-        open={confirming}
-        count={finished.length}
-        onConfirm={run(tasks, (task) => actions.remove(task.id, task.state === 'completed'))}
-        onClose={onClose}
-      />
     </>
   );
 };

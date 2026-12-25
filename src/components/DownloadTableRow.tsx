@@ -1,5 +1,5 @@
 // Download table row component - single row in the download table
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useAtomValue } from 'jotai';
 import { TableRow, TableCell, Chip, Box, LinearProgress, Tooltip, IconButton } from '@mui/material';
 import CompleteIcon from '@mui/icons-material/CheckCircle';
@@ -31,7 +31,8 @@ import { formatAbsoluteTime } from '../utils/formatters';
 import { useRelativeTime } from '../hooks/useRelativeTime';
 import { clickMode, type ClickMode } from '../utils/selection';
 import { actionsFor, type Action } from '../utils/taskActions';
-import DeleteFilesDialog from './DeleteFilesDialog';
+import { useSetAtom } from 'jotai';
+import { removingAtom } from './RemovePrompt';
 
 interface RowProps {
   isSelected: boolean;
@@ -39,6 +40,8 @@ interface RowProps {
   onActionError?: (message: string) => void;
   /** Right click: the menu for the selection. */
   onContextMenu?: (taskId: string, x: number, y: number) => void;
+  /** The one row Tab goes to; the arrow keys go on from there. */
+  tabStop: boolean;
   /** Drag to reorder (only where the whole queue is shown). */
   sortable?: boolean;
   /** The columns to show, in order. */
@@ -126,33 +129,22 @@ const ActionsCell = React.memo(
   ({ id, state, onActionError, width }: { id: TaskId; state: TaskState; onActionError?: (message: string) => void; width: number }) => {
     const { t } = useTranslation();
     const actions = useDownloadActions();
-    const [confirming, setConfirming] = useState(false);
-    const perform = (action: Action) => actions[action](id).catch((error) => onActionError?.(error.message));
+    const setRemoving = useSetAtom(removingAtom);
     const run = (action: Action) => (event: React.MouseEvent) => {
       event.stopPropagation(); // don't select the row
-      if (action === 'deleteFile') setConfirming(true);
-      else perform(action);
+      if (action === 'deleteFile') setRemoving([id]);
+      else actions[action](id).catch((error) => onActionError?.(error.message));
     };
     return (
       <TableCell align="center" sx={widthSx(width)}>
         {actionsFor(state).map((action) => (
           <Tooltip key={action} title={t(`downloads.actions.${action}`)} arrow>
-            <IconButton onClick={run(action)} aria-label={t(`downloads.actions.${action}`)} sx={{ p: '2px' }}>
+            {/* Not Tab stops: the keyboard has these on the row itself and in its menu. */}
+            <IconButton tabIndex={-1} onClick={run(action)} sx={{ p: '2px' }}>
               {ACTION_ICON[action]}
             </IconButton>
           </Tooltip>
         ))}
-        {confirming && (
-          <DeleteFilesDialog
-            open
-            count={1}
-            onConfirm={() => {
-              setConfirming(false);
-              perform('deleteFile');
-            }}
-            onClose={() => setConfirming(false)}
-          />
-        )}
       </TableCell>
     );
   },
@@ -171,9 +163,9 @@ const CreatedCell = React.memo(({ createdAt, width }: { createdAt: string; width
 });
 
 const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
-  ({ task, isSelected, onClick, onActionError, onContextMenu, sortable = true, columns, widths }) => {
+  ({ task, isSelected, tabStop, onClick, onActionError, onContextMenu, sortable = true, columns, widths }) => {
     const { t } = useTranslation();
-    const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
       id: task.id,
       attributes: { role: 'row' },
       disabled: !sortable,
@@ -247,8 +239,12 @@ const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
       <TableRow
         ref={setNodeRef}
         data-task-id={task.id}
-        {...attributes}
+        // Not dnd-kit's `attributes`: they describe a button to drag by keyboard, in English.
         {...listeners}
+        tabIndex={tabStop ? 0 : -1}
+        aria-selected={isSelected}
+        // Without the progress: a screen reader would read the row again at each change.
+        aria-label={`${displayData.filename}, ${displayData.statusLabel}`}
         hover
         selected={isSelected}
         onClick={(e) => onClick(task.id, clickMode(e))}
@@ -264,6 +260,7 @@ const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
           position: 'relative',
           zIndex: isDragging ? 1 : undefined,
           opacity: isDragging ? 0.8 : undefined,
+          '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: -2 },
           '&.Mui-selected': { backgroundColor: 'action.selected' },
           '&.Mui-selected:hover': { backgroundColor: 'action.selected' },
         }}
@@ -284,6 +281,7 @@ const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
     prev.onClick === next.onClick &&
     prev.onActionError === next.onActionError &&
     prev.onContextMenu === next.onContextMenu &&
+    prev.tabStop === next.tabStop &&
     prev.sortable === next.sortable &&
     prev.columns === next.columns &&
     prev.widths === next.widths
