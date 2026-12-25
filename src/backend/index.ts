@@ -210,6 +210,10 @@ export const backend = {
   app: {
     /** Stop downloads and save their state; call right before installing an update. */
     prepareUpdate: () => call<null>('app_prepare_update'),
+    /** Bring the main window to the front. */
+    show: () => call<null>('app_show'),
+    /** Open the small always-on-top window, or close it. */
+    toggleMiniWindow: () => call<null>('mini_window_toggle'),
     /** The tray menu in the page's language. */
     setTrayLabels: (labels: TrayLabels) => call<null>('app_set_tray_labels', { labels }),
     /** The system notifications in the page's language. */
@@ -309,9 +313,11 @@ export const backend = {
     onFocusTask: (handler: (id: TaskId) => void) => subscribe('focus-task', handler),
     /** Links from web pages are waiting (`deepLinks.take`); the window is already shown. */
     onDeepLink: (handler: () => void) => subscribe<null>('deep-link', () => handler()),
-    /** The "when done" choice or its countdown changed; the window is shown when a countdown starts. */
+    /** The settings changed; for a window other than the one that changed them. */
+    onSettingsChanged: (handler: (settings: AppSettings) => void) => subscribe('settings-changed', handler),
     /** The user went away from the computer or came back. */
     onAwayChanged: (handler: (status: AwayStatus) => void) => subscribe('away-changed', handler),
+    /** The "when done" choice or its countdown changed; the window is shown when a countdown starts. */
     onWhenDoneChanged: (handler: (status: WhenDoneStatus) => void) => subscribe('when-done-changed', handler),
   },
 };

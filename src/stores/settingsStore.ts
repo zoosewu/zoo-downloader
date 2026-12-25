@@ -5,7 +5,8 @@ import type { AppSettings } from '../backend';
 // Default settings
 const defaultSettings: AppSettings = {
   language: '',
-  theme: 'dark',
+  theme: 'system',
+  uiZoom: 100,
   defaultDownloadDir: '',  // Will be set from backend
   maxConcurrentDownloads: null,  // unlimited
   threadCount: 8,

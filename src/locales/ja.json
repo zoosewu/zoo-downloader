@@ -149,6 +149,11 @@
       "title": "ごみ箱がありません",
       "message": "{{count}} 個のファイルがあるドライブにはごみ箱がありません。完全に削除しますか？",
       "action": "完全に削除"
+    },
+    "columns": {
+      "moveLeft": "左へ移動",
+      "moveRight": "右へ移動",
+      "reset": "列を既定に戻す"
     }
   },
   "settings": {
@@ -164,8 +169,10 @@
     "languageFolder": "カスタム言語：言語フォルダーを開き、_template.json にならって <言語コード>.json を追加",
     "languageFileError": "{{file}} を使用できません：{{message}}",
     "theme": "テーマ",
+    "themeSystem": "システムに合わせる",
     "themeLight": "ライト",
     "themeDark": "ダーク",
+    "zoom": "表示サイズ",
     "systemTray": "閉じるとトレイに格納",
     "speedLimit": "速度制限",
     "unlimited": "無制限",
@@ -541,6 +548,11 @@
     "pauseAll": "すべて一時停止",
     "resumeAll": "すべて再開",
     "quit": "終了"
+  },
+  "mini": {
+    "title": "ミニウィンドウ",
+    "running": "{{count}} 件ダウンロード中",
+    "openMain": "メインウィンドウを開く"
   },
   "about": {
     "title": "このアプリについて",

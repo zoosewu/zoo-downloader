@@ -47,7 +47,7 @@
   "enums": {
     "description": "Wire values of every enum, in declaration order. Checked by the Rust contract test; the frontend uses ts-rs generated types (src/backend/bindings).",
     "taskState": ["scheduled", "queued", "running", "paused", "completed", "failed", "cancelled"],
-    "theme": ["light", "dark"],
+    "theme": ["light", "dark", "system"],
     "speedLimitMode": ["unlimited", "fixed"],
     "awayMode": ["same", "unlimited", "fixed"],
     "proxyStatus": ["unknown", "verifying", "active", "failed", "blacklisted"]

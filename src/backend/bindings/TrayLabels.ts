@@ -4,7 +4,7 @@ import type { WhenDoneLabels } from "./WhenDoneLabels";
 /**
  * The tray menu in the user's language; the page sends it once its language is known.
  */
-export type TrayLabels = { showHide: string, pauseAll: string, resumeAll: string, quit: string, 
+export type TrayLabels = { showHide: string, pauseAll: string, resumeAll: string, miniWindow: string, quit: string, 
 /**
  * The "when every download is done" submenu.
  */

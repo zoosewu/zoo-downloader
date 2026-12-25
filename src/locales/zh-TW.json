@@ -149,6 +149,11 @@
       "title": "沒有資源回收筒",
       "message": "{{count}} 個檔案所在的磁碟沒有資源回收筒。要永久刪除嗎？",
       "action": "永久刪除"
+    },
+    "columns": {
+      "moveLeft": "左移",
+      "moveRight": "右移",
+      "reset": "還原預設欄位"
     }
   },
   "settings": {
@@ -164,8 +169,10 @@
     "languageFolder": "自訂語言：開啟語言資料夾，照 _template.json 新增 <語言代碼>.json",
     "languageFileError": "{{file}} 無法使用：{{message}}",
     "theme": "主題",
+    "themeSystem": "跟隨系統",
     "themeLight": "淺色",
     "themeDark": "深色",
+    "zoom": "介面大小",
     "systemTray": "關閉視窗時縮到系統匣",
     "speedLimit": "速度限制",
     "unlimited": "無限制",
@@ -541,6 +548,11 @@
     "pauseAll": "全部暫停",
     "resumeAll": "全部繼續",
     "quit": "結束"
+  },
+  "mini": {
+    "title": "迷你視窗",
+    "running": "{{count}} 個下載中",
+    "openMain": "開啟主視窗"
   },
   "about": {
     "title": "關於",

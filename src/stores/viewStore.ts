@@ -7,6 +7,8 @@ import type { Task, TaskId } from '../backend';
 import { tasksByIdAtom, orderedIds, selectionAtom, type TaskMap } from './downloadStore';
 import { currentPageAtom } from './navigationStore';
 import { settingsAtom } from './settingsStore';
+import { sortAtom, type Sort } from './columnsStore';
+import { sortTasks } from '../utils/sortTasks';
 
 export const STATUS_VIEWS = ['all', 'running', 'waiting', 'paused', 'completed', 'failed', 'cancelled'] as const;
 export type StatusView = (typeof STATUS_VIEWS)[number];
@@ -71,23 +73,29 @@ export const viewAtom = atom(
 
 const sameItems = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-// One cached selector per view, so switching back and forth reuses them.
-const idsByView = new Map<View, ReturnType<typeof idsIn>>();
-function idsIn(view: View) {
+// One cached selector per view and sort, so switching back and forth reuses them.
+const idsByView = new Map<string, ReturnType<typeof idsIn>>();
+function idsIn(view: View, sort: Sort | null) {
   return selectAtom(
     tasksByIdAtom,
-    // Newest first: the queue starts from the oldest, which the table shows at the bottom.
-    (tasks: TaskMap) => orderedIds(tasks).filter((id) => inView(tasks[id], view)).reverse(),
+    (tasks: TaskMap) =>
+      sort
+        ? sortTasks(Object.values(tasks).filter((task) => inView(task, view)), sort).map((task) => task.id)
+        : // Newest first: the queue starts from the oldest, which the table shows at the bottom.
+          orderedIds(tasks).filter((id) => inView(tasks[id], view)).reverse(),
     sameItems,
   );
 }
 
-/** Ids of the tasks in the selected view, as the table shows them: reverse queue order, so a
- * new download appears at the top while downloads still start oldest first. */
+/** Ids of the tasks in the selected view, as the table shows them: sorted by a column, or in
+ * reverse queue order, so a new download appears at the top while downloads still start oldest
+ * first. */
 export const visibleTaskIdsAtom = atom((get): TaskId[] => {
   const view = get(viewAtom);
-  let ids = idsByView.get(view);
-  if (!ids) idsByView.set(view, (ids = idsIn(view)));
+  const sort = get(sortAtom);
+  const key = `${view}|${sort?.key}|${sort?.direction}`;
+  let ids = idsByView.get(key);
+  if (!ids) idsByView.set(key, (ids = idsIn(view, sort)));
   return get(ids);
 });
 

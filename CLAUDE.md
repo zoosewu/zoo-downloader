@@ -451,7 +451,7 @@ chmod +x .git/hooks/pre-commit
 
 **DownloadTable** (`src/components/DownloadTable.tsx`)
 - 主表格組件，使用 MUI Table 與 sticky header
-- 顯示 7 個欄位：檔名、大小、進度、速度、狀態、建立時間、剩餘時間
+- 標題列（`DownloadTableHead`，2026-12-25）：點標題排序（正、反、佇列順序）、拖曳換欄位順序、拉邊界改寬度、右鍵選擇顯示的欄位；版面在 `columnsStore`（localStorage），排序規則在 `utils/sortTasks.ts`
 - 自動處理空狀態
 - 整合 useSelectedDownload hook 進行選擇管理
 
@@ -520,7 +520,7 @@ chmod +x .git/hooks/pre-commit
 - `sourceChangedTasksAtom`：來源已變更的任務 — `SourceChangedPrompt`
 - `selectedTaskIdAtom` / `selectedTaskAtom`：選取的 id / 任務
 
-**viewStore.ts**：側邊欄的檢視。`viewAtom`（狀態或 `cat:<分類 id>`，記在 localStorage）、`visibleTaskIdsAtom`（表格顯示的 id，佇列順序反過來：新的在最上面，下載仍由最舊的開始；拖曳時換回佇列順序計算）、`viewCountsAtom`（各檢視的數量，不含速度，工具列也讀它）。等待自動重試的失敗任務算「等待中」。拖曳排序只在「全部」「等待中」開放。
+**viewStore.ts**：側邊欄的檢視。`viewAtom`（狀態或 `cat:<分類 id>`，記在 localStorage）、`visibleTaskIdsAtom`（表格顯示的 id，佇列順序反過來：新的在最上面，下載仍由最舊的開始；拖曳時換回佇列順序計算）、`viewCountsAtom`（各檢視的數量，不含速度，工具列也讀它）。等待自動重試的失敗任務算「等待中」。拖曳排序只在「全部」「等待中」、且沒有依欄位排序時開放。
 
 **分類**：定義在 `AppSettings.categories`，規則在 zoo-core `category.rs`（`match: all|any`；副檔名、網域含子網域、包含文字、regex）。新增任務時套用並存成 `Task.tags`；模組命名檔案後若 `customTags` 為 false 再算一次；手動設定（右鍵選單、`downloads_set_tags`）後規則不再改它；刪除分類時各任務的該標籤自動移除。分類可設存放位置（`Category.folder`：空白不變、相對路徑放在這一批的資料夾 `Task.baseDir` 底下、絕對路徑直接放；多個符合時取清單最前面的，`naming::place`）；改分類時沒在下載的未完成任務跟著搬，已完成的由 `RelocatePrompt` 問。刪除檔案（2026-12-22）：設定 `deleteToTrash`，回收筒失敗回 `noTrash` 由 `PermanentDeletePrompt` 問；刪檔後往上移除空資料夾，停在 `baseDir` 或分類資料夾。
 
@@ -535,7 +535,8 @@ chmod +x .git/hooks/pre-commit
 - 外來連結（剪貼簿 `clipboard-link`、瀏覽器擴充）：`urls::starts_at_once` 決定直接下載或送進新增視窗。來源的開關（瀏覽器 `autoStartBrowser`、剪貼簿 `autoStartCopied`，新安裝預設都開（2026-11-27 起；舊設定檔缺欄位仍視為關），關閉時一律進新增視窗；剪貼簿的判斷在 `urls_inspect` 的 `autoStart`）開著、且連結的模組（若有）分項開關允許（預設取 manifest 的 `autoStart`，使用者可覆寫）才直接下載。模組的網址比對是 `urlPatterns` 加選填的 `urlRegex`（兩者都要符合），不執行模組程式。右鍵「重新取得下載連結」（`refresh_link.rs`）打開任務的來源網頁，2 分鐘內擴充送來檔名或大小相同的連結就更新那個任務，不新增下載。擴充的右鍵「用 Zoo Downloader 另存…」帶 `ask`，一律進新增視窗（擴充分辨不出瀏覽器的「另存連結」）。擴充的「接管模組支援的網頁」（預設關）在擴充裡比對 ping 回傳的模組 `urlPatterns`（`test-fixtures/url-patterns.json` 與 Rust 共用），符合才送 `add` + `page`，app 再以 `module_for` 確認。新增視窗的存放路徑可直接輸入，只影響這一批（`utils/paths.ts` 檢查，不存在的資料夾由後端建立）。
 - 通知（`src-tauri/src/notifications.rs`，2026-12-07）：完成、失敗，以及「開始下載」——傳輸開始 1 秒後估計整體超過 10 秒才跳（不知道大小也跳），0.5 秒內的合併成「開始下載 N 個檔案」，主視窗在前景、續傳、重試不跳；設定 `enableNotifications` + `notifyStart`（下拉選單）。文字由前端隨語言送來（`app_set_notification_labels`）。點通知用 `tauri-plugin-notification` 2.8 的 `on_action`（Windows 只有通知還在畫面上時點才收得到；macOS 未實測）。
 - 視窗不在畫面上時（`src-tauri/src/app_window.rs`，2026-11-20）：只能有一個 app（single-instance 外掛，第二次開啟改為顯示已在執行的視窗）；主視窗在 `tauri.conf.json` 預設隱藏，setup 最後才顯示。`enableSystemTray` 開著時才有系統匣圖示，關閉視窗改為縮到系統匣（macOS 同時離開 Dock），結束要從系統匣選單；選單文字由前端在套用語言時送來（`app_set_tray_labels`）。開機啟動用 autostart 外掛，開機項目帶 `--autostart`，`startInTray` 時以隱藏狀態啟動；每次啟動重新登記（更新或搬移後路徑可能變了），開發版啟動時不動開機項目。
-- 新增對話框（`src-tauri/src/add_window.rs`、`src/components/AddDownloads.tsx`）：主視窗裡的對話框（2026-11-17 由獨立視窗合併，避免開啟時閃爍）。連結先放進後端的 `Pending`，`add_window_open` 把主視窗叫到前面並發 `add-items-ready`；對話框打開時用 `add_window_take` 取走，所以頁面載入前送來的連結不會遺失。對話框的清單只在開著時存在。主視窗關掉 Tauri 的 drag-drop handler，拖進來的連結與文字檔由頁面處理。app 命令只接受 `main` 視窗。
+- 迷你視窗（`src-tauri/src/mini_window.rs`、`src/components/MiniWindow.tsx`，2026-12-25）：置頂的小視窗，顯示總速度與進行中數量，從系統匣或頁尾開關。與主視窗共用同一份前端，`main.tsx` 依視窗 label 選頁面；它只能呼叫 `mini_window::COMMANDS`，設定改變跟 `settings-changed` 事件。
+- 新增對話框（`src-tauri/src/add_window.rs`、`src/components/AddDownloads.tsx`）：主視窗裡的對話框（2026-11-17 由獨立視窗合併，避免開啟時閃爍）。連結先放進後端的 `Pending`，`add_window_open` 把主視窗叫到前面並發 `add-items-ready`；對話框打開時用 `add_window_take` 取走，所以頁面載入前送來的連結不會遺失。對話框的清單只在開著時存在。主視窗關掉 Tauri 的 drag-drop handler，拖進來的連結與文字檔由頁面處理。app 命令只接受 `main` 視窗（迷你視窗另有自己的少數命令）。
 - 下載完的動作（`src-tauri/src/when_done.rs`，2026-12-22）：頁尾與系統匣選單「完成後」（無／睡眠／休眠／關機／結束），只用一次、不存設定；任務從「有工作」變成「沒工作」（下載中、等待中、排程中、等自動重試都算有工作）時倒數 60 秒（後端計時，`when-done-changed` 事件，對話框可取消或立即執行）。可用的選項依電腦（Windows 以 `IsPwrSuspendAllowed`/`IsPwrHibernateAllowed` 過濾）。
 - 速度限制（2026-12-13）：總體上限在設定與頁尾（點「目前速度」開 `SpeedLimitPopover`）；每個下載另有自己的上限 `Task.speedLimit`（右鍵選單「速度限制…」，可多選，速度欄顯示圖示）。兩者同時生效：zoo-core 每個 transfer 依序等全域與自己的 `RateLimiter`（`Ctx::throttle`），執行中改了立刻套用（`Job.rate`）。共用元件 `src/components/SpeedLimit.tsx`（KB/s，`SpeedLimitField`、`useOverallSpeedLimit`、`AwayLimitField`）。離開電腦時（2026-12-22，`src-tauri/src/away.rs`）：每 2 秒讀系統閒置時間，超過 `awayMinutes` 就 `set_away(true)`，總體上限改用 `awayMode`（照平常／無限制／固定），勾了 `unlimitedWhenAway` 的下載不受自己的上限；Linux 不支援。
 - 網路（2026-12-22，設定頁「網路」分頁）：代理池支援 HTTP、SOCKS5、SOCKS5h 與帳密（密碼不送到前端）；可選下載使用的網卡（`network.rs` 依名稱找位址，zoo-core `connection::Network`，網卡不在時失敗、不改走別張），網站模組的連線也綁同一張網卡，但不走代理（DNS 檢查要在本機）。
@@ -571,6 +572,8 @@ chmod +x .git/hooks/pre-commit
 ### Theme Support
 
 所有顏色由 `src/styles/theme.ts` 的一個品牌色相（`BRAND_HUE` = 165，圖示的青綠）推導：狀態色與品牌同飽和度、同亮度，只轉色相（info 偏藍 +40、warning 琥珀 −125、error 玫瑰 −170）；success 就是品牌色。品牌色是重點色，只占畫面約兩到三成（主要按鈕、分頁、勾選框、選取、焦點、連結）；背景、文字、分隔線、滑過是中性冷灰（`GREY_HUE` = 220，飽和度很低），不帶綠（2026-11-17 使用者要求）。
+- 主題設定是淺色／深色／跟隨系統（新安裝預設），元件用 `useAppTheme()`；介面大小（80–200%）是 WebView zoom，由 `app_window::apply` 套用。
+- 圖示逐一匯入（`import X from '@mui/icons-material/X'`），不要從總入口匯入：那會載入上萬個檔案，測試與開發版啟動慢到數分鐘。
 - 元件只用調色盤名稱（`primary`、`info`、`success`、`warning`、`error`、`text.*`、`divider`、`action.*`），**不寫色碼、不寫 CSS 檔**。canvas 等需要實際色值的地方用 `useTheme()` 取。
 - 任務狀態：下載中 `info`、已暫停 `warning`、失敗 `error`；已完成是常態，用中性外框標籤與灰色進度條，其餘中性。
 - `hsl()` 要用逗號格式：MUI 的 `alpha`/`darken`/`getContrastText` 不認得 `hsl(h s l)`。
@@ -584,16 +587,12 @@ chmod +x .git/hooks/pre-commit
 ### Known Limitations
 
 1. **虛擬化**: 目前分段視覺化使用簡單的 CSS Grid，對於極大量分段（> 1000）可能需要虛擬化
-2. **排序**: 表格目前不支持排序功能
-3. **過濾**: 表格不支持內建過濾功能
+2. **過濾**: 表格不支持內建過濾功能
 
 ### Future Enhancements
 
-1. 添加表格排序功能
-2. 添加列顯示/隱藏設置
-3. 添加更多過濾選項
-4. 實現虛擬滾動處理大量下載
-5. 添加批量操作功能
+1. 添加更多過濾選項
+2. 實現虛擬滾動處理大量下載
 
 **詳細測試指南請參閱**: [TESTING.md](./TESTING.md)
 

@@ -11,6 +11,9 @@ pub struct AppSettings {
     /// A language code ("zh-TW", "en", "ja", or one of the user's files); "" follows the system.
     pub language: String,
     pub theme: Theme,
+    /// Size of the interface in percent (80 to 200).
+    #[serde(default = "default_ui_zoom")]
+    pub ui_zoom: u32,
 
     // Download settings
     pub default_download_dir: PathBuf,
@@ -101,6 +104,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_ui_zoom() -> u32 {
+    100
+}
+
 fn default_away_minutes() -> u32 {
     1
 }
@@ -120,6 +127,8 @@ pub enum AwayMode {
 pub enum Theme {
     Light,
     Dark,
+    /// Whatever the system uses, following its changes.
+    System,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -133,7 +142,8 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             language: String::new(),
-            theme: Theme::Dark,
+            theme: Theme::System,
+            ui_zoom: default_ui_zoom(),
             default_download_dir: dirs::download_dir().unwrap_or_else(|| PathBuf::from(".")),
             max_concurrent_downloads: None,
             thread_count: 8,
@@ -181,6 +191,11 @@ impl AppSettings {
             update_skipped: self.update_skipped.clone(),
             ..Self::default()
         }
+    }
+
+    /// `ui_zoom` as a factor, within what the interface is made for.
+    pub fn zoom_factor(&self) -> f64 {
+        f64::from(self.ui_zoom.clamp(80, 200)) / 100.0
     }
 
     /// The download engine's slice of the settings.
@@ -243,6 +258,12 @@ mod tests {
         json.as_object_mut().unwrap().remove("proxyFallbackDirect");
         let loaded: AppSettings = serde_json::from_value(json).unwrap();
         assert!(loaded.proxy_fallback_direct);
+    }
+
+    #[test]
+    fn the_zoom_stays_in_range() {
+        let zoom = |ui_zoom| AppSettings { ui_zoom, ..AppSettings::default() }.zoom_factor();
+        assert_eq!([zoom(100), zoom(125), zoom(10), zoom(900)], [1.0, 1.25, 0.8, 2.0]);
     }
 
     #[test]

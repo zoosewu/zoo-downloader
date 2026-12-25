@@ -149,6 +149,11 @@
       "title": "No Recycle Bin",
       "message": "The drive of {{count}} files has no Recycle Bin. Delete them for good?",
       "action": "Delete for good"
+    },
+    "columns": {
+      "moveLeft": "Move left",
+      "moveRight": "Move right",
+      "reset": "Reset columns"
     }
   },
   "settings": {
@@ -164,8 +169,10 @@
     "languageFolder": "Custom languages: open the language folder and add <language code>.json, following _template.json",
     "languageFileError": "{{file}} cannot be used: {{message}}",
     "theme": "Theme",
+    "themeSystem": "Follow the system",
     "themeLight": "Light",
     "themeDark": "Dark",
+    "zoom": "Interface size",
     "systemTray": "Close to the tray",
     "speedLimit": "Speed Limit",
     "unlimited": "Unlimited",
@@ -541,6 +548,11 @@
     "pauseAll": "Pause all",
     "resumeAll": "Resume all",
     "quit": "Quit"
+  },
+  "mini": {
+    "title": "Mini window",
+    "running": "{{count}} downloading",
+    "openMain": "Open the main window"
   },
   "about": {
     "title": "About",

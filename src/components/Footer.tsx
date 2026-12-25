@@ -1,7 +1,8 @@
 // The status bar: counts, the overall speed (click it to change the overall limit), what happens
-// when every download is done (click to choose), version.
+// when every download is done (click to choose), the mini window, version.
 import React, { useState } from 'react';
-import { Box, ButtonBase, Typography } from '@mui/material';
+import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
+import MiniWindowIcon from '@mui/icons-material/PictureInPictureAltOutlined';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { taskCountsAtom } from '../stores/downloadStore';
@@ -11,6 +12,7 @@ import { useAway } from '../hooks/useAway';
 import { settingsAtom } from '../stores/settingsStore';
 import { WhenDoneMenu } from './WhenDone';
 import { useWhenDone } from '../hooks/useWhenDone';
+import { backend } from '../backend';
 import { version } from '../../package.json';
 
 /** Footer text that opens something. */
@@ -110,6 +112,11 @@ const Footer: React.FC = () => {
           </FooterButton>
         )}
         <WhenDoneMenu anchorEl={whenDoneAt} onClose={() => setWhenDoneAt(null)} />
+        <Tooltip title={t('mini.title')}>
+          <IconButton onClick={() => backend.app.toggleMiniWindow().catch((e) => console.warn('[mini window]', e.message))} sx={{ p: '2px' }}>
+            <MiniWindowIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+        </Tooltip>
         <Typography variant="caption" color="text.secondary">
           Zoo Downloader v{version}
         </Typography>

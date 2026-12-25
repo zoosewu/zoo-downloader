@@ -8,6 +8,7 @@ mod commands;
 mod deep_link;
 mod download_list;
 mod downloads;
+mod mini_window;
 mod models;
 mod network;
 mod notifications;
@@ -35,7 +36,8 @@ use commands::site_modules::{
 };
 use commands::proxy::{proxies_clear, proxies_import, proxies_list, proxies_remove, proxies_reset_failed};
 use commands::app::app_prepare_update;
-use app_window::app_set_tray_labels;
+use app_window::{app_set_tray_labels, app_show};
+use mini_window::mini_window_toggle;
 use notifications::app_set_notification_labels;
 use network::network_adapters;
 use commands::locales::{locales_list, locales_open_folder};
@@ -54,7 +56,7 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 use tokio::sync::Mutex;
 
-/// The app's own window (tauri.conf.json); the only one that may call app commands.
+/// The app's own window (tauri.conf.json); the only one that may call every app command.
 pub(crate) const MAIN_WINDOW: &str = "main";
 
 /// Set at the end of `setup`, when every command's state exists. The page can load earlier.
@@ -137,7 +139,9 @@ fn app_commands(invoke: tauri::ipc::Invoke) -> bool {
             captcha_open_window,
             categories_match,
             app_prepare_update,
+            app_show,
             app_set_tray_labels,
+            mini_window_toggle,
             app_set_notification_labels,
             locales_list,
             locales_open_folder,
@@ -200,6 +204,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().args([app_window::AUTOSTART_ARG]).build())
         .manage(app_window::CloseToTray::default())
         .manage(app_window::Labels::default())
+        .manage(mini_window::LastPlace::default())
         .manage(notifications::Notifier::default())
         .on_window_event(app_window::on_window_event)
         .manage(SettingsState { settings: Arc::new(Mutex::new(settings.clone())) })
@@ -210,11 +215,14 @@ pub fn run() {
         .manage(when_done::State::default())
         .manage(away::Away::default())
         .manage(refresh_link::Waiting::default())
-        // App commands answer the main window only. Captcha windows show other sites' pages and
-        // must not reach the app (capabilities cover plugin commands, not these).
+        // App commands answer the main window, and the mini window the few it needs. Captcha
+        // windows show other sites' pages and must not reach the app (capabilities cover plugin
+        // commands, not these).
         .invoke_handler(move |invoke| {
             let label = invoke.message.webview_ref().label().to_owned();
-            if label != MAIN_WINDOW {
+            let allowed = label == MAIN_WINDOW
+                || (label == mini_window::MINI_WINDOW && mini_window::COMMANDS.contains(&invoke.message.command()));
+            if !allowed {
                 invoke.resolver.reject(commands::error::CommandError::new("forbidden", "not available in this window"));
                 return true;
             }
@@ -264,6 +272,7 @@ pub fn run() {
             app_window::show(app);
         }
         if let tauri::RunEvent::Exit = event {
+            mini_window::save_place(app);
             // Keep partial downloads and their state for the next start.
             let downloads = app.state::<Downloads>();
             tauri::async_runtime::block_on(downloads.shutdown());

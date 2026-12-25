@@ -1,5 +1,5 @@
 // Zoo Downloader - Main Application Component
-import { useMemo, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ThemeProvider,
   CssBaseline,
@@ -8,11 +8,11 @@ import {
   CircularProgress,
   Alert,
 } from '@mui/material';
-import { useAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 
-import { themeAtom, settingsAtom } from './stores/settingsStore';
-import { lightTheme, darkTheme } from './styles/theme';
+import { settingsAtom } from './stores/settingsStore';
+import { useAppTheme } from './hooks/useAppTheme';
 import MainPage from './pages/MainPage';
 import SettingsPage from './pages/SettingsPage';
 import Footer from './components/Footer';
@@ -56,10 +56,8 @@ function App() {
   useAwaySync(tauriReady);
   useAutomaticUpdateChecks(tauriReady);
   const { currentPage } = useNavigation();
-  const [currentTheme] = useAtom(themeAtom);
-  const [, setSettings] = useAtom(settingsAtom);
-
-  const theme = useMemo(() => (currentTheme === 'light' ? lightTheme : darkTheme), [currentTheme]);
+  const setSettings = useSetAtom(settingsAtom);
+  const theme = useAppTheme();
 
   // Load settings once the backend answers, and apply the saved language (the user's language
   // files first, since it may be one of them).

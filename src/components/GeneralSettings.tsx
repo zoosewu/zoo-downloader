@@ -1,4 +1,4 @@
-// Settings → General: language and theme, and how the app runs on the computer. App updates are on the About tab.
+// Settings → General: language, theme and size, and how the app runs on the computer. App updates are on the About tab.
 import { IconButton, MenuItem, Select, Switch, Tooltip, Typography } from '@mui/material';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,8 @@ import { applyLanguage, languagesAtom, loadUserLocales, localeProblemsAtom } fro
 
 type Startup = 'off' | 'window' | 'tray';
 type Notify = 'off' | 'finished' | 'all';
+
+const ZOOMS = [80, 90, 100, 110, 125, 150, 175, 200];
 
 export default function GeneralSettings() {
   const { t } = useTranslation();
@@ -87,9 +89,21 @@ function Appearance() {
             value={settings.theme}
             onChange={(theme) => update({ theme })}
             options={[
+              { value: 'system', label: t('settings.themeSystem') },
               { value: 'light', label: t('settings.themeLight') },
               { value: 'dark', label: t('settings.themeDark') },
             ]}
+          />
+        }
+      />
+      <SettingRow
+        label={t('settings.zoom')}
+        control={
+          <ChoiceField
+            value={String(settings.uiZoom)}
+            onChange={(zoom) => update({ uiZoom: Number(zoom) })}
+            // A size from a hand-edited file stays selectable as it is.
+            options={[...new Set([...ZOOMS, settings.uiZoom])].sort((a, b) => a - b).map((z) => ({ value: String(z), label: `${z}%` }))}
           />
         }
       />

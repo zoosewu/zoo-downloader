@@ -1,20 +1,19 @@
-// Download table component - table view for all download items with resizable columns
+// The download table: a row per download, in queue order (drag to change it) or sorted by a column.
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Table,
   TableBody,
-  TableCell,
   TableContainer,
-  TableHead,
-  TableRow,
   Box,
   Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { useAtomValue } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
+import DownloadTableHead, { columnOf } from './DownloadTableHead';
 import DownloadTableRow from './DownloadTableRow';
+import { columnLayoutAtom, moveColumn, visibleColumnsAtom } from '../stores/columnsStore';
 import { visibleTaskIdsAtom, viewAtom, canReorder, revealAtom } from '../stores/viewStore';
 import TaskMenu, { type MenuAnchor } from './TaskMenu';
 import { useSelectedDownload } from '../hooks/useSelectedDownload';
@@ -26,31 +25,23 @@ interface DownloadTableProps {
   onActionError?: (message: string) => void;
 }
 
-// Column identifiers and default widths
-type ColumnKey = 'filename' | 'fileSize' | 'progress' | 'currentSpeed' | 'status' | 'actions' | 'createdAt' | 'timeRemaining';
-const DEFAULT_COLUMN_WIDTHS: Record<ColumnKey, number> = {
-  filename: 200,
-  fileSize: 100,
-  progress: 180,
-  currentSpeed: 100,
-  status: 120,
-  actions: 150,
-  createdAt: 130,
-  timeRemaining: 120,
+/** Columns land among columns, rows among rows. */
+const sameKind: CollisionDetection = (args) => {
+  const dragsColumn = columnOf(args.active.id) !== null;
+  return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => (columnOf(c.id) !== null) === dragsColumn) });
 };
 
 /** The last `revealAtom` request scrolled to, so a remounted table does not scroll again. */
 let revealed = 0;
 
-/**
- * Download table component with sticky header and resizable columns
- * Displays all download tasks in a tabular format
- */
 const DownloadTable: React.FC<DownloadTableProps> = ({ onActionError }) => {
   const { t } = useTranslation();
   // Only the order of the shown tasks: progress re-renders the row of that task, not the table.
   const ids = useAtomValue(visibleTaskIdsAtom);
-  const sortable = canReorder(useAtomValue(viewAtom));
+  const columns = useAtomValue(visibleColumnsAtom);
+  const [{ order, widths, sort }, setLayout] = useAtom(columnLayoutAtom);
+  // A sorted table does not show the queue, so its order cannot be dragged there.
+  const sortable = canReorder(useAtomValue(viewAtom)) && sort === null;
   const { selection, setSelection } = useSelectedDownload();
   const selected = useMemo(() => new Set(selection.ids), [selection.ids]);
   const idsRef = useRef(ids);
@@ -74,10 +65,6 @@ const DownloadTable: React.FC<DownloadTableProps> = ({ onActionError }) => {
     revealed = reveal.n;
     document.querySelector(`[data-task-id="${CSS.escape(reveal.id)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [reveal, ids]);
-  const [columnWidths, setColumnWidths] = useState<Record<ColumnKey, number>>(DEFAULT_COLUMN_WIDTHS);
-  const [resizingColumn, setResizingColumn] = useState<ColumnKey | null>(null);
-  const startXRef = useRef<number>(0);
-  const startWidthRef = useRef<number>(0);
 
   // Stable across renders so memoized rows skip re-rendering.
   const handleRowClick = useCallback(
@@ -97,50 +84,15 @@ const DownloadTable: React.FC<DownloadTableProps> = ({ onActionError }) => {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const { move } = useDownloadActions();
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!sortable || !over || active.id === over.id) return;
+    if (!over || active.id === over.id) return;
+    const [column, target] = [columnOf(active.id), columnOf(over.id)];
+    if (column && target) setLayout({ order: moveColumn(order, column, target) });
+    if (column || !sortable) return;
     // The table shows the queue reversed. Taking another row's place is the same move either
     // way round, so work it out in queue order, which `move` speaks.
     const before = droppedBefore([...ids].reverse(), String(active.id), String(over.id));
     move(String(active.id), before).catch((error) => onActionError?.(error.message));
   };
-
-  // Handle resize start
-  const handleResizeStart = (e: React.MouseEvent, column: ColumnKey) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setResizingColumn(column);
-    startXRef.current = e.clientX;
-    startWidthRef.current = columnWidths[column];
-  };
-
-  // Handle mouse move during resize
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!resizingColumn) return;
-
-      const diff = e.clientX - startXRef.current;
-      const newWidth = Math.max(50, startWidthRef.current + diff); // Minimum 50px
-
-      setColumnWidths((prev) => ({
-        ...prev,
-        [resizingColumn]: newWidth,
-      }));
-    };
-
-    const handleMouseUp = () => {
-      setResizingColumn(null);
-    };
-
-    if (resizingColumn) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-    }
-
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, [resizingColumn]);
 
   // Empty state
   if (ids.length === 0) {
@@ -161,64 +113,16 @@ const DownloadTable: React.FC<DownloadTableProps> = ({ onActionError }) => {
     );
   }
 
-  // Render resizable header cell
-  const renderHeaderCell = (
-    column: ColumnKey,
-    label: string,
-    align: 'left' | 'right' | 'center' = 'left'
-  ) => (
-    <TableCell
-      key={column}
-      align={align}
-      sx={{
-        width: columnWidths[column],
-        minWidth: columnWidths[column],
-        maxWidth: columnWidths[column],
-        position: 'relative',
-        whiteSpace: 'nowrap',
-      }}
-    >
-      {label}
-      {/* Resize handle */}
-      <Box
-        onMouseDown={(e) => handleResizeStart(e, column)}
-        sx={{
-          position: 'absolute',
-          right: 0,
-          top: 0,
-          bottom: 0,
-          width: 5,
-          cursor: 'col-resize',
-          borderRight: 1,
-          borderColor: resizingColumn === column ? 'primary.main' : 'divider',
-          '&:hover': { borderColor: 'primary.main' },
-          zIndex: 1,
-        }}
-      />
-    </TableCell>
-  );
-
   return (
     <TableContainer
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       sx={{ height: '100%', overflow: 'auto', backgroundColor: 'background.paper', outline: 'none' }}
     >
-      <Table stickyHeader aria-label="download table">
-        <TableHead>
-          <TableRow>
-            {/* Column Headers with resize handles */}
-            {renderHeaderCell('filename', t('downloads.details.filename', '檔案名稱'))}
-            {renderHeaderCell('fileSize', t('downloads.details.fileSize'), 'right')}
-            {renderHeaderCell('progress', t('common.progress', '進度'))}
-            {renderHeaderCell('currentSpeed', t('downloads.statistics.currentSpeed'), 'right')}
-            {renderHeaderCell('status', t('downloads.status.title', '狀態'))}
-            {renderHeaderCell('actions', t('downloads.actions.title'), 'center')}
-            {renderHeaderCell('createdAt', t('downloads.details.createdAt'))}
-            {renderHeaderCell('timeRemaining', t('downloads.statistics.timeRemaining'), 'right')}
-          </TableRow>
-        </TableHead>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      {/* Outside the table: the drag context puts its own elements around its children. */}
+      <DndContext sensors={sensors} collisionDetection={sameKind} onDragEnd={handleDragEnd}>
+        <Table stickyHeader aria-label="download table">
+          <DownloadTableHead />
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             <TableBody>
               {ids.map((id) => (
@@ -230,13 +134,14 @@ const DownloadTable: React.FC<DownloadTableProps> = ({ onActionError }) => {
                   onActionError={onActionError}
                   onContextMenu={handleContextMenu}
                   sortable={sortable}
-                  columnWidths={columnWidths}
+                  columns={columns}
+                  widths={widths}
                 />
               ))}
             </TableBody>
           </SortableContext>
-        </DndContext>
-      </Table>
+        </Table>
+      </DndContext>
       {menu && <TaskMenu anchor={menu} ids={selection.ids} onClose={() => setMenu(null)} onError={onActionError} />}
     </TableContainer>
   );

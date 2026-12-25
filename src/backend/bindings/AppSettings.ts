@@ -9,7 +9,11 @@ export type AppSettings = {
 /**
  * A language code ("zh-TW", "en", "ja", or one of the user's files); "" follows the system.
  */
-language: string, theme: Theme, defaultDownloadDir: string, maxConcurrentDownloads: number | null, threadCount: number, speedLimitMode: SpeedLimitMode, speedLimitKbps: number | null, 
+language: string, theme: Theme, 
+/**
+ * Size of the interface in percent (80 to 200).
+ */
+uiZoom: number, defaultDownloadDir: string, maxConcurrentDownloads: number | null, threadCount: number, speedLimitMode: SpeedLimitMode, speedLimitKbps: number | null, 
 /**
  * The overall limit while the user is away from the computer.
  */

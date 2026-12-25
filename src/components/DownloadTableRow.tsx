@@ -2,27 +2,26 @@
 import React, { useMemo, useState } from 'react';
 import { useAtomValue } from 'jotai';
 import { TableRow, TableCell, Chip, Box, LinearProgress, Tooltip, IconButton } from '@mui/material';
-import {
-  CheckCircle as CompleteIcon,
-  Error as ErrorIcon,
-  Download as DownloadingIcon,
-  Pause as PausedIcon,
-  Schedule as PendingIcon,
-  Cancel as CancelledIcon,
-  PlayArrow as ResumeIcon,
-  Stop as CancelIcon,
-  Replay as RetryIcon,
-  Close as RemoveIcon,
-  DeleteOutlined as DeleteFileIcon,
-  OpenInNew as OpenFileIcon,
-  FolderOpenOutlined as OpenFolderIcon,
-  Speed as SpeedLimitIcon,
-} from '@mui/icons-material';
+import CompleteIcon from '@mui/icons-material/CheckCircle';
+import ErrorIcon from '@mui/icons-material/Error';
+import DownloadingIcon from '@mui/icons-material/Download';
+import PausedIcon from '@mui/icons-material/Pause';
+import PendingIcon from '@mui/icons-material/Schedule';
+import CancelledIcon from '@mui/icons-material/Cancel';
+import ResumeIcon from '@mui/icons-material/PlayArrow';
+import CancelIcon from '@mui/icons-material/Stop';
+import RetryIcon from '@mui/icons-material/Replay';
+import RemoveIcon from '@mui/icons-material/Close';
+import DeleteFileIcon from '@mui/icons-material/DeleteOutlined';
+import OpenFileIcon from '@mui/icons-material/OpenInNew';
+import OpenFolderIcon from '@mui/icons-material/FolderOpenOutlined';
+import SpeedLimitIcon from '@mui/icons-material/Speed';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { errorText } from '../utils/errors';
 import type { Task, TaskId, TaskState } from '../backend';
 import { taskAtom } from '../stores/downloadStore';
+import type { ColumnKey } from '../stores/columnsStore';
 import { useDownloadActions } from '../hooks/useDownloadActions';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -42,7 +41,9 @@ interface RowProps {
   onContextMenu?: (taskId: string, x: number, y: number) => void;
   /** Drag to reorder (only where the whole queue is shown). */
   sortable?: boolean;
-  columnWidths?: Record<string, number>;
+  /** The columns to show, in order. */
+  columns: readonly ColumnKey[];
+  widths: Record<ColumnKey, number>;
 }
 
 
@@ -95,9 +96,9 @@ const ACTION_ICON: Record<Action, React.ReactElement> = {
 // Cells that change only with the task's state, not its progress. Memoized on primitive
 // props so a progress tick skips them (with their tooltips and buttons) entirely.
 
-const widthSx = (width?: number) => (width ? { width, minWidth: width, maxWidth: width } : {});
+const widthSx = (width: number) => ({ width, minWidth: width, maxWidth: width });
 
-const FilenameCell = React.memo(({ name, width }: { name: string; width?: number }) => (
+const FilenameCell = React.memo(({ name, width }: { name: string; width: number }) => (
   <TableCell sx={widthSx(width)}>
     <Tooltip title={name} arrow placement="top-start">
       <Box sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</Box>
@@ -106,7 +107,7 @@ const FilenameCell = React.memo(({ name, width }: { name: string; width?: number
 ));
 
 const StatusCell = React.memo(
-  ({ label, state, tooltip, width }: { label: string; state: TaskState; tooltip: string; width?: number }) => (
+  ({ label, state, tooltip, width }: { label: string; state: TaskState; tooltip: string; width: number }) => (
     <TableCell sx={widthSx(width)}>
       <Tooltip title={tooltip} arrow>
         <Chip
@@ -122,7 +123,7 @@ const StatusCell = React.memo(
 );
 
 const ActionsCell = React.memo(
-  ({ id, state, onActionError, width }: { id: TaskId; state: TaskState; onActionError?: (message: string) => void; width?: number }) => {
+  ({ id, state, onActionError, width }: { id: TaskId; state: TaskState; onActionError?: (message: string) => void; width: number }) => {
     const { t } = useTranslation();
     const actions = useDownloadActions();
     const [confirming, setConfirming] = useState(false);
@@ -157,7 +158,7 @@ const ActionsCell = React.memo(
   },
 );
 
-const CreatedCell = React.memo(({ createdAt, width }: { createdAt: string; width?: number }) => {
+const CreatedCell = React.memo(({ createdAt, width }: { createdAt: string; width: number }) => {
   const { i18n } = useTranslation(); // re-render in the new language
   const ago = useRelativeTime(createdAt, i18n.language);
   return (
@@ -170,7 +171,7 @@ const CreatedCell = React.memo(({ createdAt, width }: { createdAt: string; width
 });
 
 const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
-  ({ task, isSelected, onClick, onActionError, onContextMenu, sortable = true, columnWidths }) => {
+  ({ task, isSelected, onClick, onActionError, onContextMenu, sortable = true, columns, widths }) => {
     const { t } = useTranslation();
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
       id: task.id,
@@ -182,8 +183,65 @@ const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
     // An automatic retry is coming: looks like a scheduled task, not a failure.
     const shownState: TaskState = task.state === 'failed' && until ? 'scheduled' : task.state;
 
-    const width = (columnKey: string) => columnWidths?.[columnKey];
-    const getCellWidthStyle = (columnKey: string) => widthSx(width(columnKey));
+    // One cell per column; the ones memoized above skip a progress tick.
+    const cells: Record<ColumnKey, () => React.ReactNode> = {
+      filename: () => (
+        <FilenameCell name={displayData.filename} width={widths.filename} />
+      ),
+      fileSize: () => (
+        <TableCell align="right" sx={widthSx(widths.fileSize)}>
+          {displayData.filesizeFormatted}
+        </TableCell>
+      ),
+      progress: () => (
+        <TableCell sx={widthSx(widths.progress)}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ flex: 1 }}>
+              <LinearProgress
+                variant={task.total === null && task.state === 'running' ? 'indeterminate' : 'determinate'}
+                value={displayData.progress}
+                color={PROGRESS_COLOR[shownState]}
+                sx={{ height: 4, color: 'text.disabled', '& .MuiLinearProgress-bar': { opacity: shownState === 'completed' ? 0.55 : 1 } }}
+              />
+            </Box>
+            <Box sx={{ minWidth: 42, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{displayData.progressFormatted}</Box>
+          </Box>
+        </TableCell>
+      ),
+      currentSpeed: () => (
+        <TableCell align="right" sx={widthSx(widths.currentSpeed)}>
+          {task.speedLimit !== null ? (
+            <Tooltip title={t('downloads.limit', { speed: formatSpeed(task.speedLimit) })}>
+              <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                <SpeedLimitIcon sx={{ fontSize: 14, color: 'text.secondary' }} aria-label={t('downloads.limit', { speed: formatSpeed(task.speedLimit) })} />
+                {displayData.speedFormatted}
+              </Box>
+            </Tooltip>
+          ) : (
+            displayData.speedFormatted
+          )}
+        </TableCell>
+      ),
+      status: () => (
+        <StatusCell
+          label={displayData.statusLabel}
+          state={shownState}
+          tooltip={statusTooltip(task, displayData.statusLabel, t)}
+          width={widths.status}
+        />
+      ),
+      actions: () => (
+        <ActionsCell id={task.id} state={task.state} onActionError={onActionError} width={widths.actions} />
+      ),
+      createdAt: () => (
+        <CreatedCell createdAt={task.createdAt} width={widths.createdAt} />
+      ),
+      timeRemaining: () => (
+        <TableCell align="right" sx={widthSx(widths.timeRemaining)}>
+          {displayData.remainingTimeFormatted}
+        </TableCell>
+      ),
+    };
 
     return (
       <TableRow
@@ -210,53 +268,9 @@ const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
           '&.Mui-selected:hover': { backgroundColor: 'action.selected' },
         }}
       >
-        <FilenameCell name={displayData.filename} width={width('filename')} />
-
-        <TableCell align="right" sx={getCellWidthStyle('fileSize')}>
-          {displayData.filesizeFormatted}
-        </TableCell>
-
-        <TableCell sx={getCellWidthStyle('progress')}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box sx={{ flex: 1 }}>
-              <LinearProgress
-                variant={task.total === null && task.state === 'running' ? 'indeterminate' : 'determinate'}
-                value={displayData.progress}
-                color={PROGRESS_COLOR[shownState]}
-                sx={{ height: 4, color: 'text.disabled', '& .MuiLinearProgress-bar': { opacity: shownState === 'completed' ? 0.55 : 1 } }}
-              />
-            </Box>
-            <Box sx={{ minWidth: 42, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{displayData.progressFormatted}</Box>
-          </Box>
-        </TableCell>
-
-        <TableCell align="right" sx={getCellWidthStyle('currentSpeed')}>
-          {task.speedLimit !== null ? (
-            <Tooltip title={t('downloads.limit', { speed: formatSpeed(task.speedLimit) })}>
-              <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-                <SpeedLimitIcon sx={{ fontSize: 14, color: 'text.secondary' }} aria-label={t('downloads.limit', { speed: formatSpeed(task.speedLimit) })} />
-                {displayData.speedFormatted}
-              </Box>
-            </Tooltip>
-          ) : (
-            displayData.speedFormatted
-          )}
-        </TableCell>
-
-        <StatusCell
-          label={displayData.statusLabel}
-          state={shownState}
-          tooltip={statusTooltip(task, displayData.statusLabel, t)}
-          width={width('status')}
-        />
-
-        <ActionsCell id={task.id} state={task.state} onActionError={onActionError} width={width('actions')} />
-
-        <CreatedCell createdAt={task.createdAt} width={width('createdAt')} />
-
-        <TableCell align="right" sx={getCellWidthStyle('timeRemaining')}>
-          {displayData.remainingTimeFormatted}
-        </TableCell>
+        {columns.map((column) => (
+          <React.Fragment key={column}>{cells[column]()}</React.Fragment>
+        ))}
       </TableRow>
     );
   },
@@ -271,7 +285,8 @@ const TaskRow: React.FC<RowProps & { task: Task }> = React.memo(
     prev.onActionError === next.onActionError &&
     prev.onContextMenu === next.onContextMenu &&
     prev.sortable === next.sortable &&
-    prev.columnWidths === next.columnWidths
+    prev.columns === next.columns &&
+    prev.widths === next.widths
 );
 
 TaskRow.displayName = 'TaskRow';

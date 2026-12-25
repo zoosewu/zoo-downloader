@@ -14,7 +14,8 @@ use tauri_plugin_autostart::ManagerExt;
 use ts_rs::TS;
 
 use crate::commands::error::CmdResult;
-use crate::models::settings::AppSettings;
+use crate::mini_window::{self, MINI_WINDOW};
+use crate::models::settings::{AppSettings, Theme};
 use crate::MAIN_WINDOW;
 
 const TRAY: &str = "main";
@@ -32,6 +33,7 @@ pub struct TrayLabels {
     pub show_hide: String,
     pub pause_all: String,
     pub resume_all: String,
+    pub mini_window: String,
     pub quit: String,
     /// The "when every download is done" submenu.
     pub when_done: String,
@@ -67,6 +69,7 @@ impl Default for TrayLabels {
             show_hide: "Show/Hide".into(),
             pause_all: "Pause all".into(),
             resume_all: "Resume all".into(),
+            mini_window: "Mini window".into(),
             quit: "Quit".into(),
             when_done: "When done".into(),
             when_done_actions: WhenDoneLabels {
@@ -136,13 +139,14 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, "pause_all", labels.pause_all, true, None::<&str>)?,
             &MenuItem::with_id(app, "resume_all", labels.resume_all, true, None::<&str>)?,
             &Submenu::with_items(app, labels.when_done, true, &choices)?,
+            &CheckMenuItem::with_id(app, "mini_window", labels.mini_window, true, mini_window::is_open(app), None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "quit", labels.quit, true, None::<&str>)?,
         ],
     )
 }
 
-/// Rebuild the tray menu (its "when done" check marks follow `when_done`).
+/// Rebuild the tray menu (its check marks follow `when_done` and the mini window).
 pub fn refresh_tray(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id(TRAY) {
         match menu(app) {
@@ -169,6 +173,14 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
             });
         }
+        "mini_window" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = mini_window::toggle(&app).await {
+                    log::warn!("{}", e.message);
+                }
+            });
+        }
         "quit" => app.exit(0),
         id => {
             let action = id.strip_prefix(WHEN_DONE_PREFIX).and_then(|a| serde_json::from_value::<WhenDone>(serde_json::json!(a)).ok());
@@ -186,9 +198,21 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The tray icon and the login item as `settings` say. `at_start`: the app is starting; a
+/// The windows' look, the tray icon and the login item as `settings` say. `at_start`: the app is starting; a
 /// development build then leaves the login item alone (it would point it at itself).
 pub fn apply(app: &AppHandle, settings: &AppSettings, at_start: bool) {
+    // The title bars; the pages follow the setting themselves.
+    app.set_theme(match settings.theme {
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+        Theme::System => None,
+    });
+    let zoom = settings.zoom_factor();
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.set_zoom(zoom);
+    }
+    mini_window::set_zoom(app, zoom);
+
     app.state::<CloseToTray>().0.store(settings.enable_system_tray, Ordering::SeqCst);
     match (settings.enable_system_tray, app.tray_by_id(TRAY)) {
         (true, None) => {
@@ -235,13 +259,30 @@ pub fn start(app: &AppHandle, settings: &AppSettings) {
 /// Closing the main window hides it in the tray while the tray icon is on; quitting is then
 /// the tray menu's job.
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::CloseRequested { api, .. } = event {
-        let app = window.app_handle();
-        if window.label() == MAIN_WINDOW && app.state::<CloseToTray>().0.load(Ordering::SeqCst) {
-            api.prevent_close();
-            hide(app);
+    let app = window.app_handle();
+    match (window.label(), event) {
+        (MAIN_WINDOW, WindowEvent::CloseRequested { api, .. }) => {
+            if app.state::<CloseToTray>().0.load(Ordering::SeqCst) {
+                api.prevent_close();
+                hide(app);
+            } else {
+                // The app quits with its last window: that is this one, not the mini window.
+                mini_window::close(app);
+            }
         }
+        (MINI_WINDOW, WindowEvent::Moved(to)) => mini_window::moved(app, *to),
+        (MINI_WINDOW, WindowEvent::Destroyed) => {
+            mini_window::save_place(app);
+            refresh_tray(app);
+        }
+        _ => {}
     }
+}
+
+/// Show the main window (from the mini window).
+#[tauri::command]
+pub async fn app_show(app: AppHandle) {
+    show(&app);
 }
 
 /// The tray menu in the page's language.

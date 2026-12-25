@@ -70,17 +70,24 @@ export async function loadUserLocales(): Promise<void> {
   await i18n.changeLanguage(i18n.language);
 }
 
-/** Show the app in the language a setting asks for (the tray menu and notifications too). */
-export async function applyLanguage(setting: string): Promise<void> {
+/** Show this page in the language a setting asks for; resolves to the language's code. */
+export async function showLanguage(setting: string): Promise<string> {
   const code = resolveLanguage(setting);
   document.documentElement.lang = code;
   if (code !== i18n.language) await i18n.changeLanguage(code);
+  return code;
+}
+
+/** Show the app in the language a setting asks for (the tray menu and notifications too). */
+export async function applyLanguage(setting: string): Promise<void> {
+  const code = await showLanguage(setting);
   const t = i18n.getFixedT(code);
   await backend.app
     .setTrayLabels({
       showHide: t('tray.showHide'),
       pauseAll: t('tray.pauseAll'),
       resumeAll: t('tray.resumeAll'),
+      miniWindow: t('mini.title'),
       quit: t('tray.quit'),
       whenDone: t('whenDone.label'),
       whenDoneActions: {

@@ -30,7 +30,7 @@ mod enum_contract_tests {
             wire(&[Scheduled, Queued, Running, Paused, Completed, Failed, Cancelled]),
             fixture("taskState")
         );
-        assert_eq!(wire(&[Theme::Light, Theme::Dark]), fixture("theme"));
+        assert_eq!(wire(&[Theme::Light, Theme::Dark, Theme::System]), fixture("theme"));
         assert_eq!(
             wire(&[SpeedLimitMode::Unlimited, SpeedLimitMode::Fixed]),
             fixture("speedLimitMode")

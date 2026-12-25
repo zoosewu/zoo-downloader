@@ -12,6 +12,9 @@ use tauri::{AppHandle, Emitter, State};
 use tokio::sync::Mutex;
 use zoo_core::store::JsonStore;
 
+/// Sent with the new settings after every change, for the windows that did not make it.
+const SETTINGS_EVENT: &str = "settings-changed";
+
 pub struct SettingsState {
     pub settings: Arc<Mutex<AppSettings>>,
 }
@@ -42,6 +45,7 @@ async fn replace(new: AppSettings, state: &SettingsState, downloads: &Downloads,
     *state.settings.lock().await = new.clone();
     downloads.apply(&new);
     crate::app_window::apply(app, &new, false);
+    let _ = app.emit(SETTINGS_EVENT, &new);
     Ok(new)
 }
 
