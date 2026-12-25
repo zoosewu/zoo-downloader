@@ -33,7 +33,14 @@ const shot = async (name) => {
 
 // Start from a fresh page (a reload from an earlier run may still be pending), and let the app
 // load its settings (language, categories) first, or it overwrites the demo afterwards.
-await run(`setTimeout(() => location.reload(), 0); return 'reloading';`);
+// The sidebar open and the table's columns as they come; put back at the end.
+const LAYOUT = ['zoo.sidebar.collapsed', 'zoo.columns'];
+const layout = await run(`
+  const saved = ${JSON.stringify(LAYOUT)}.map((key) => [key, localStorage.getItem(key)]);
+  saved.forEach(([key]) => localStorage.removeItem(key));
+  setTimeout(() => location.reload(), 0);
+  return saved;
+`);
 await wait(2000);
 for (let i = 0; i < 40; i++) {
   const ready = await run(`return document.querySelectorAll('tbody tr').length > 0 && performance.now() > 6000;`).catch(() => false);
@@ -95,6 +102,7 @@ await run(`
       state, phase: null, error: null, downloaded: Math.round(total * frac), total: Math.round(total), speed: Math.round(speed),
       createdAt: ago(minutes), startedAt: state === 'queued' ? null : ago(minutes - 1), finishedAt: done ? ago(minutes - 5) : null,
       scheduledAt: null, retryCount: 0, nextRetryAt: null, rev: 1000000 + i, order: 100 - i, tags, customTags: false, module: null,
+      note: '', pageUrl: null, speedLimit: null, unlimitedWhenAway: false,
     };
   });
   store.set(ds.tasksByIdAtom, tasks);
@@ -153,11 +161,14 @@ await run(`
 await wait(800);
 await run(`[...document.querySelectorAll('[role=tab]')].find((t) => /網站模組|Site modules/.test(t.textContent))?.click();`);
 await wait(800);
-await run(`[...document.querySelectorAll('[role=tab]')].find((t) => /^(瀏覽|Browse)$/.test(t.textContent.trim()))?.click();`);
+await run(`[...document.querySelectorAll('[role=tabpanel] [role=button], [role=tabpanel] .MuiListItemButton-root')].find((t) => /^(瀏覽|Browse)$/.test(t.textContent.trim()))?.click();`);
 await wait(2000);
 await shot('04-modules');
 
 await send('Emulation.clearDeviceMetricsOverride');
 // Back to the real list, settings and language.
-await run(`location.reload();`).catch(() => {});
+await run(`
+  ${JSON.stringify(layout)}.forEach(([key, value]) => value !== null && localStorage.setItem(key, value));
+  location.reload();
+`).catch(() => {});
 ws.close();
