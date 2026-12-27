@@ -37,6 +37,7 @@ import { backend, type AddItem, type InstalledInfo, type StartMode } from '../ba
 import { useCategories } from '../hooks/useCategories';
 import { useDownloadPath } from '../hooks/useDownloadPath';
 import { invoke } from '../utils/tauri';
+import { keepExtension } from '../utils/filename';
 import { linksDropped, linksIn } from '../utils/links';
 import { formatBytes } from '../utils/downloadCalculations';
 import { pathProblem } from '../utils/paths';
@@ -54,6 +55,8 @@ interface Row {
   filename: string;
   /** The user typed the name: it is kept even if the server or module names the file. */
   filenameEdited: boolean;
+  /** The file's own name, when known: a typed name without an extension takes its extension. */
+  original: string | null;
   module: InstalledInfo | null;
   tags: string[];
   /** The user changed the categories: they are sent as the user's choice. */
@@ -147,7 +150,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
           if (r.key !== key) return r;
           if (!file) return { ...r, listing: false };
           const filename = r.filenameEdited ? r.filename : (file.filename ?? r.filename);
-          return { ...r, listing: false, url: file.url, filename, size: file.size, answers: file.answers };
+          return { ...r, listing: false, url: file.url, filename, original: file.filename ?? r.original, size: file.size, answers: file.answers };
         }),
       );
       return;
@@ -164,6 +167,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
               url: f.url,
               filename: f.filename ?? '',
               filenameEdited: false,
+              original: f.filename,
               tags: r.tagsEdited ? r.tags : tags[i],
               listing: false,
               group: key,
@@ -189,12 +193,23 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
               ...r,
               module: info?.module ?? null,
               filename: r.filenameEdited ? r.filename : (name ?? ''),
+              original: r.original ?? (!info?.module && info?.downloadable ? info.filename : null),
               tags: r.tagsEdited ? r.tags : tags,
             },
       ),
     );
     if (info?.module) await expand(key, url);
   }, [expand]);
+
+  /** The typed name is final: give it its extension and the categories the rules give it. */
+  const named = async (row: Row) => {
+    if (!row.filenameEdited) return;
+    const filename = keepExtension(row.filename.trim(), row.filename.trim() ? row.original : null);
+    update(row.key, { filename });
+    if (row.tagsEdited) return;
+    const tags = await backend.categories.match(row.url, filename || row.original).catch(() => null);
+    if (tags) setRows((all) => all.map((r) => (r.key === row.key && !r.tagsEdited ? { ...r, tags } : r)));
+  };
 
   const addItems = useCallback(
     (items: AddItem[]) => {
@@ -210,6 +225,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
           pageUrl: i.pageUrl ?? null,
           filename: i.filename ?? '',
           filenameEdited: !!i.filename,
+          original: i.filename ?? null,
           module: null,
           tags: i.tags ?? [],
           tagsEdited: !!i.tags,
@@ -435,7 +451,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
                           value={row.filename}
                           placeholder={row.module ? t('addWindow.namedBySite') : ''}
                           onChange={(e) => update(row.key, { filename: e.target.value, filenameEdited: true })}
-                          onBlur={() => !row.tagsEdited && row.filenameEdited && inspect(row.key, row.url, row.filename.trim() || null)}
+                          onBlur={() => named(row)}
                           fullWidth
                           variant="standard"
                           slotProps={{ htmlInput: { spellCheck: false, 'aria-label': t('downloads.details.filename') } }}

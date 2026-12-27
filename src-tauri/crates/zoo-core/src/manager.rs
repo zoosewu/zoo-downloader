@@ -832,8 +832,8 @@ impl Actor {
 
     fn start_job(&mut self, id: TaskId, site: Option<String>) {
         let task = self.tasks.iter().find(|t| t.id == id).expect("queued task exists");
-        // Nothing fetched yet and no name from the user: resolution may name the file.
-        let may_rename = !task.custom_name && task.downloaded == 0;
+        // Nothing fetched yet: resolution may name the file, or complete the name the user gave.
+        let (may_rename, custom_name) = (task.downloaded == 0, task.custom_name);
         let placer = (!task.base_dir.as_os_str().is_empty()).then(|| Placer {
             categories: self.cfg.categories.clone(),
             url: task.url.clone(),
@@ -877,7 +877,7 @@ impl Actor {
         let (msgs, resolver) = (self.job_tx.clone(), self.resolver.clone());
         let memory: Memory = Arc::new(std::sync::Mutex::new(task.answers.clone()));
         tokio::spawn(async move {
-            let result = run_job(id, spec, &ctx, resolver.as_ref(), &memory, may_rename.then_some(placer), &msgs).await;
+            let result = run_job(id, spec, &ctx, resolver.as_ref(), &memory, may_rename.then_some(Naming { placer, custom_name }), &msgs).await;
             let _ = msgs.send(JobMsg::Done(id, result));
         });
         let _ = self.set(id, |t| {
@@ -1150,12 +1150,12 @@ async fn run_job(
     ctx: &Ctx,
     resolver: &dyn Resolver,
     memory: &Memory,
-    may_rename: Option<Option<Placer>>,
+    naming: Option<Naming>,
     msgs: &mpsc::UnboundedSender<JobMsg>,
 ) -> Result<PathBuf, CoreError> {
-    let (may_rename, placer) = (may_rename.is_some(), may_rename.flatten());
-    // `first`: only the first resolution may name the file.
-    let (mut first, mut resolved_again, mut over_quota) = (true, false, 0);
+    // Only the first resolution may name the file.
+    let mut naming = naming;
+    let (mut resolved_again, mut over_quota) = (false, 0);
     let (connections, max_request, own_headers) = (spec.connections, spec.max_request, std::mem::take(&mut spec.headers));
     loop {
         let report: resolve::PhaseReport = {
@@ -1172,11 +1172,12 @@ async fn run_job(
         let _ = msgs.send(JobMsg::Answers(id, memory.lock().unwrap().clone()));
         let source = resolved?;
         // The module's name, else the server's (Content-Disposition), else the URL's.
-        let may_name = may_rename && std::mem::take(&mut first);
-        if let Some(suggested) = source.filename.as_deref().filter(|_| may_name) {
-            rename(&mut spec, id, suggested, placer.as_ref(), msgs);
+        let mut naming = naming.take();
+        if let (Some(suggested), Some(n)) = (source.filename.as_deref(), &naming) {
+            rename(&mut spec, id, suggested, n, msgs);
+            // A module that named the file has the last word; a missing extension is looked for on.
+            naming = naming.filter(|n| n.custom_name);
         }
-        let server_may_name = may_name && source.filename.is_none();
         spec.url = source.url;
         spec.headers = merge_headers(source.headers, &own_headers, site::same_site(&spec.url, &spec.origin));
         spec.connections = source.max_connections.map_or(connections, |max| connections.min(max.max(1)));
@@ -1185,8 +1186,11 @@ async fn run_job(
         let _ = msgs.send(JobMsg::Phase(id, Phase::Transferring));
         let result = match transfer::probe_source(&spec, ctx).await {
             Ok(probed) => {
-                if let Some(suggested) = probed.filename.as_deref().filter(|_| server_may_name) {
-                    rename(&mut spec, id, suggested, placer.as_ref(), msgs);
+                if let Some(n) = &naming {
+                    let url_name = || n.custom_name.then(|| naming::file_in_url(&spec.url)).flatten();
+                    if let Some(suggested) = probed.filename.clone().or_else(url_name) {
+                        rename(&mut spec, id, &suggested, n, msgs);
+                    }
                 }
                 transfer::fetch(&spec, ctx, probed).await
             }
@@ -1202,6 +1206,13 @@ async fn run_job(
             other => return other,
         }
     }
+}
+
+/// How a task that has no data yet takes a name from its source.
+struct Naming {
+    placer: Option<Placer>,
+    /// The user named it: only a missing extension is taken.
+    custom_name: bool,
 }
 
 /// What a running task needs to know to put a renamed file where its category says.
@@ -1223,9 +1234,15 @@ impl Placer {
 
 /// Give a task that has no data yet a better name, in the folder its category then puts it in;
 /// the actor updates the task to match.
-fn rename(spec: &mut TransferSpec, id: TaskId, suggested: &str, placer: Option<&Placer>, msgs: &mpsc::UnboundedSender<JobMsg>) {
-    let name = naming::filename_for(Some(suggested), &spec.origin);
-    let dir = placer.map(|p| p.dir(&name)).filter(|dir| *dir == spec.dir || std::fs::create_dir_all(dir).is_ok());
+fn rename(spec: &mut TransferSpec, id: TaskId, suggested: &str, how: &Naming, msgs: &mpsc::UnboundedSender<JobMsg>) {
+    let mut name = naming::filename_for(Some(suggested), &spec.origin);
+    if how.custom_name {
+        name = naming::keep_extension(&spec.name, &name);
+        if name == spec.name {
+            return;
+        }
+    }
+    let dir = how.placer.as_ref().map(|p| p.dir(&name)).filter(|dir| *dir == spec.dir || std::fs::create_dir_all(dir).is_ok());
     let dir = dir.unwrap_or_else(|| spec.dir.clone());
     if name != spec.name || dir != spec.dir {
         spec.part_path = naming::part_path(&dir, &name, &id.to_string());

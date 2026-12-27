@@ -453,6 +453,29 @@ async fn the_server_names_the_file_unless_the_user_did() {
 }
 
 #[tokio::test]
+async fn a_typed_name_without_an_extension_takes_the_files_own() {
+    let fx = Fixture::start().await;
+    let (dir, store) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let m = start(config(), store.path());
+    let size = 200 * KB;
+    // (URL query or path ending, typed name, saved as)
+    for (url, typed, saved) in [
+        (format!("/file/{size}?disposition=attachment%3B%20filename%3D%22server.tar.gz%22"), "backup", "backup.tar.gz"),
+        (format!("/file/{size}?disposition=attachment%3B%20filename%3D%22server.bin%22"), "v1.2", "v1.2.bin"),
+        (format!("/file/{size}?disposition=attachment%3B%20filename%3D%22server.bin%22"), "mine.dat", "mine.dat"),
+        // Nobody names it: the URL's last part, "204800", has no extension either.
+        (format!("/file/{size}"), "plain", "plain"),
+    ] {
+        let mut r = req(fx.url(&url), dir.path(), StartMode::Now);
+        r.filename = Some(typed.into());
+        let id = m.add(r).await.unwrap().id;
+        let done = wait_state(&m, id, TaskState::Completed).await;
+        assert_eq!((done.name.as_str(), done.final_path), (saved, Some(dir.path().join(saved))), "{typed}");
+    }
+    assert_eq!(part_files(dir.path()), 0);
+}
+
+#[tokio::test]
 async fn revisions_increase_with_every_change_and_survive_restart() {
     let fx = Fixture::start().await;
     let (dir, store) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

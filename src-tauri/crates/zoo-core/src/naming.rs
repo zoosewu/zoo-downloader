@@ -177,9 +177,57 @@ fn split_extension(name: &str) -> (&str, &str) {
     }
 }
 
+/// The name the user typed, with the extension of the file's own name when it has none.
+pub fn keep_extension(name: &str, original: &str) -> String {
+    let ext = extension(original);
+    let last = ext.rfind('.').map_or("", |i| &ext[i..]);
+    let same = name.to_ascii_lowercase().ends_with(&last.to_ascii_lowercase());
+    if ext.is_empty() || same || !extension(name).is_empty() { name.to_string() } else { format!("{name}{ext}") }
+}
+
+/// The URL's own file name, unless it names the script that serves the file (`get.php`).
+pub fn file_in_url(url: &str) -> Option<String> {
+    const SCRIPTS: [&str; 8] = [".php", ".asp", ".aspx", ".ashx", ".jsp", ".cgi", ".do", ".action"];
+    let name = sanitize(&last_path_segment(url)?);
+    (!SCRIPTS.contains(&extension(&name).to_ascii_lowercase().as_str())).then_some(name)
+}
+
+/// `.mp4`, `.tar.gz`, `.7z.001`: what says which kind of file `name` is, or `""`. A dot alone
+/// does not make one: "v1.2", "S01E02.1080p" and "vol. 2" have none. The add dialog follows the
+/// same rule (src/utils/filename.ts; both are tested on test-fixtures/keep-extension.json).
+fn extension(name: &str) -> &str {
+    let (whole, last) = split_extension(name);
+    let volume = last.len() == 4 && last[1..].bytes().all(|b| b.is_ascii_digit());
+    let (stem, kind) = if volume { split_extension(whole) } else { (whole, last) };
+    let kind = kind.strip_prefix('.').unwrap_or("");
+    let known = matches!(kind.to_ascii_lowercase().as_str(), "7z" | "3gp" | "3g2")
+        || (kind.len() <= 12 && kind.starts_with(|c: char| c.is_ascii_alphabetic()) && kind.bytes().all(|b| b.is_ascii_alphanumeric()));
+    if !known {
+        return "";
+    }
+    let (before, tar) = split_extension(stem);
+    &name[if tar.eq_ignore_ascii_case(".tar") { before.len() } else { stem.len() }..]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typed_name_keeps_the_extension() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../../test-fixtures/keep-extension.json")).unwrap();
+        for case in fixture["cases"].as_array().unwrap() {
+            let text = |key: &str| case[key].as_str().unwrap();
+            assert_eq!(keep_extension(text("name"), text("original")), text("result"), "{case}");
+        }
+    }
+
+    #[test]
+    fn a_script_in_the_url_is_not_the_file() {
+        assert_eq!(file_in_url("https://a.example/dir/My%20Movie.mkv?x=1").as_deref(), Some("My Movie.mkv"));
+        assert_eq!(file_in_url("https://a.example/get.php?id=1"), None);
+        assert_eq!(file_in_url("https://a.example/"), None);
+    }
     use std::path::Component;
 
     fn assert_single_component(name: &str) {

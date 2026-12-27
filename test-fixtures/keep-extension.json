@@ -1,0 +1,20 @@
+{
+  "comment": "A typed name keeps the extension of the file's own name when it has none. Shared by zoo-core (naming.rs) and the add dialog (src/utils/filename.ts).",
+  "cases": [
+    { "name": "假期", "original": "IMG_0001.mp4", "result": "假期.mp4" },
+    { "name": "假期.mkv", "original": "IMG_0001.mp4", "result": "假期.mkv" },
+    { "name": "假期.MP4", "original": "IMG_0001.mp4", "result": "假期.MP4" },
+    { "name": "report v1.2", "original": "a.pdf", "result": "report v1.2.pdf" },
+    { "name": "2026.12", "original": "a.zip", "result": "2026.12.zip" },
+    { "name": "Show.S01E02.1080p", "original": "x.mkv", "result": "Show.S01E02.1080p.mkv" },
+    { "name": "vol. 2", "original": "x.epub", "result": "vol. 2.epub" },
+    { "name": "backup", "original": "site.tar.gz", "result": "backup.tar.gz" },
+    { "name": "backup.7z", "original": "site.tar.gz", "result": "backup.7z" },
+    { "name": "backup", "original": "site.7z.001", "result": "backup.7z.001" },
+    { "name": "backup.001", "original": "site.7z.001", "result": "backup.001" },
+    { "name": "model", "original": "llama.safetensors", "result": "model.safetensors" },
+    { "name": "notes", "original": "README", "result": "notes" },
+    { "name": "notes", "original": ".gitignore", "result": "notes" },
+    { "name": "notes", "original": "release 1.2", "result": "notes" }
+  ]
+}
