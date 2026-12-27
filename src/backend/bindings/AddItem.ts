@@ -23,4 +23,8 @@ note?: string,
 /**
  * From an imported list: category ids, the user's choice; none lets the rules decide.
  */
-tags?: Array<string>, };
+tags?: Array<string>, 
+/**
+ * The share's extraction code, written next to the link in the pasted text.
+ */
+code?: string, };

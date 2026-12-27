@@ -74,6 +74,8 @@ interface Row {
   answers: Record<string, string>;
   /** From an imported list; the note for all is used when it has none. */
   note: string | null;
+  /** The share's extraction code, written next to the link. */
+  code: string | null;
 }
 
 /** A shared folder whose files are rows of their own. */
@@ -134,11 +136,11 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
 
   /** A link its module lists as several files becomes a group with a row per file; a single
    * file takes the module's link, name and answers (an extraction code the user typed). */
-  const expand = useCallback(async (key: number, url: string) => {
+  const expand = useCallback(async (key: number, url: string, code: string | null) => {
     update(key, { listing: true });
     let files;
     try {
-      files = await backend.urls.list(url);
+      files = await backend.urls.list(url, code);
     } catch (e) {
       update(key, { listing: false, error: e instanceof Error ? e.message : String(e) });
       return;
@@ -181,7 +183,8 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
   }, []);
 
   /** Module, the link's own name, and the categories the rules give it. */
-  const inspect = useCallback(async (key: number, url: string, filename: string | null) => {
+  const inspect = useCallback(async ({ key, url, code, ...row }: Row) => {
+    const filename = row.filenameEdited ? row.filename : null;
     const info = await backend.urls.inspect(url).catch(() => null);
     const name = filename ?? (info?.module ? null : (info?.filename ?? null));
     const tags = await backend.categories.match(url, name).catch(() => [] as string[]);
@@ -198,7 +201,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
             },
       ),
     );
-    if (info?.module) await expand(key, url);
+    if (info?.module) await expand(key, url, code);
   }, [expand]);
 
   /** The typed name is final: give it its extension and the categories the rules give it. */
@@ -236,19 +239,14 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
           selected: true,
           answers: {},
           note: i.note ?? null,
+          code: i.code ?? null,
         });
       }
       setRows((all) => [...all, ...added]);
-      added.forEach((r) => inspect(r.key, r.url, r.filenameEdited ? r.filename : null));
+      added.forEach((r) => inspect(r));
     },
     [inspect],
   );
-  const addLinks = useCallback((text: string) => {
-    const links = linksIn(text);
-    addItems(links.map((url) => ({ url, filename: null, headers: [], pageUrl: null })));
-    return links.length;
-  }, [addItems]);
-
   // Links waiting in the backend: now, and whenever more arrive while the dialog is open.
   useEffect(() => {
     const take = () => backend.addWindow.take().then(addItems).catch(() => {});
@@ -263,7 +261,8 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
         // Opened with nothing to add: offer the link on the clipboard, if it is one.
         if (initial.length + taken.length > 0) return;
         const content = (await invoke<string>('get_clipboard_content').catch(() => '')).trim();
-        if (!disposed && linksIn(content).length === 1) setInput((v) => v || content);
+        // One line: the field would drop the line breaks and join what they separate.
+        if (!disposed && linksIn(content).length === 1) setInput((v) => v || content.replace(/\s+/g, ' '));
       })
       .catch(() => {});
     return () => {
@@ -274,7 +273,8 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
   }, [addItems]);
 
   const addInput = () => {
-    if (addLinks(input) > 0) setInput('');
+    addItems(linksIn(input));
+    setInput('');
   };
 
   const importFile = async () => {
@@ -287,7 +287,7 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    addLinks((await linksDropped(e.dataTransfer)).join('\n'));
+    addItems(await linksDropped(e.dataTransfer));
   };
 
   const submit = async () => {
@@ -390,12 +390,14 @@ const AddDownloads: React.FC<{ initial: AddItem[]; onClose: () => void }> = ({ i
         <TextField
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && addInput()}
+          onKeyDown={(e) => e.key === 'Enter' && linksIn(input).length > 0 && addInput()}
           onPaste={(e) => {
             const text = e.clipboardData.getData('text');
-            if (linksIn(text).length > 1) {
+            const links = linksIn(text);
+            // A link alone can still be edited; several, or one inside other text, go straight in.
+            if (links.length > 1 || (links.length === 1 && links[0].url !== text.trim())) {
               e.preventDefault();
-              addLinks(text);
+              addItems(links);
             }
           }}
           placeholder={t('addWindow.pastePlaceholder')}

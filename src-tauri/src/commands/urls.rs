@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use tauri::State;
 use ts_rs::TS;
+use zoo_core::Answers;
 use zoo_marketplace::InstalledInfo;
+use zoo_module_client::resolver::SHARE_CODE;
 
 use crate::commands::error::CmdResult;
 use crate::commands::settings::SettingsState;
@@ -49,13 +51,15 @@ pub struct ListedFile {
 
 /// The files behind `url`: several for a shared folder whose module lists it, otherwise one
 /// (the link itself). Runs the module, so it may take a few seconds and may ask the user.
+/// `code`: the share's extraction code, when it came with the link.
 #[tauri::command]
-pub async fn urls_list(url: String, modules: State<'_, SiteModules>) -> CmdResult<Vec<ListedFile>> {
-    Ok(list(&url, &modules).await?)
+pub async fn urls_list(url: String, code: Option<String>, modules: State<'_, SiteModules>) -> CmdResult<Vec<ListedFile>> {
+    Ok(list(&url, code, &modules).await?)
 }
 
-async fn list(url: &str, modules: &SiteModules) -> Result<Vec<ListedFile>, zoo_core::CoreError> {
-    let (items, answers) = modules.resolver.list(url).await?;
+async fn list(url: &str, code: Option<String>, modules: &SiteModules) -> Result<Vec<ListedFile>, zoo_core::CoreError> {
+    let known = code.map(|code| (SHARE_CODE.to_string(), code));
+    let (items, answers) = modules.resolver.list(url, Answers::from_saved(known.into_iter().collect())).await?;
     let answers = answers.saved().clone();
     Ok(items
         .into_iter()
@@ -84,7 +88,7 @@ pub async fn starts_at_once(url: &str, modules: &SiteModules, settings: &Setting
 /// The link's file when it is one file (a module's link resolved to it); `None` for a shared
 /// folder or a link its module cannot list.
 pub async fn single_file(url: &str, modules: &SiteModules) -> Option<ListedFile> {
-    let mut files = list(url, modules).await.ok()?;
+    let mut files = list(url, None, modules).await.ok()?;
     if files.len() == 1 { files.pop() } else { None }
 }
 

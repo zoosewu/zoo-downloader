@@ -13,6 +13,10 @@ use crate::manifest::handles;
 use crate::protocol::{Captcha, Limits, Listed, ModuleError, ModuleRef};
 use crate::supervisor::{Interaction, Supervisor};
 
+/// The question (`zoo.ask`) for a share's extraction code: a code that came with the link
+/// answers it. The SDK tells module authors to use this id.
+pub const SHARE_CODE: &str = "pwd";
+
 /// An enabled module, as the resolver needs it.
 #[derive(Debug, Clone)]
 pub struct InstalledModule {
@@ -79,17 +83,17 @@ impl ModuleResolver {
     }
 
     /// The files behind `url`, each with a URL of its own (see `Request::List`), and what the
-    /// user answered the module meanwhile (for the downloads of these files). A URL no module
-    /// handles is one file. Every item must go back to the same module, or `resolve` could not
+    /// user answered the module meanwhile, on top of the `known` answers (for the downloads of
+    /// these files). A URL no module handles is one file. Every item must go back to the same module, or `resolve` could not
     /// download it.
-    pub async fn list(&self, url: &str) -> Result<(Vec<Listed>, Answers), CoreError> {
+    pub async fn list(&self, url: &str, known: Answers) -> Result<(Vec<Listed>, Answers), CoreError> {
         let Some(installed) = self.module_for(url) else {
             return Ok((vec![Listed { url: url.into(), filename: None, size: None, folder: None }], Answers::default()));
         };
         let id = installed.module.id.clone();
         let limits = self.limits(&installed)?;
         let report: PhaseReport = Box::new(|_| {});
-        let memory = Memory::default();
+        let memory = Memory::new(known.into());
         let call = Reporting { user: self.user.as_ref(), report: &report, module: &id, memory: &memory };
         let items = self
             .supervisor

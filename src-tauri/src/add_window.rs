@@ -40,11 +40,15 @@ pub struct AddItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub tags: Option<Vec<String>>,
+    /// The share's extraction code, written next to the link in the pasted text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub code: Option<String>,
 }
 
 impl AddItem {
     pub fn url(url: String) -> Self {
-        Self { url, filename: None, headers: Vec::new(), page_url: None, folder: None, note: None, tags: None }
+        Self { url, filename: None, headers: Vec::new(), page_url: None, folder: None, note: None, tags: None, code: None }
     }
 }
 

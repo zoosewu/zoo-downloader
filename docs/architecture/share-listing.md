@@ -50,6 +50,7 @@ export interface SiteModule {
 ### 3. App
 
 - 新命令 `urls_list(url) -> Vec<ListedItem>`（`ListedItem` 由 ts-rs 產生，camelCase）。沒有對應模組時回傳一個項目（原網址）。
+- 分享文字附的提取碼（2026-12-27）：整段貼上或拖進「链接：https://… 提取码：abcd」時，`utils/links.ts` 的 `linksIn` 取出連結與提取碼（`AddItem.code`），`urls_list(url, code)` 把它當成 `zoo.ask({ id: 'pwd' })` 已有的答案；不改網址，錯了模組會照常再問。解壓密碼不算。
 - `downloads.add` 不變；資料夾結構由前端把 `folder` 接到所選下載資料夾後送出的 `dir` 表達（後端再 sanitize 一次並建立資料夾）。
 
 ### 4. 新增視窗

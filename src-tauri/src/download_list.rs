@@ -112,6 +112,7 @@ fn from_json(text: &str, categories: &[Category]) -> Result<Vec<AddItem>, String
             note: e.note.as_deref().and_then(some),
             // No known category: the rules decide, as for any new link.
             tags: Some(tags).filter(|t| !t.is_empty()),
+            code: None,
         }
     };
     Ok(file.downloads.into_iter().filter(|e| linkable(&e.url)).map(item).collect())
@@ -211,6 +212,7 @@ mod tests {
                 folder: Some("set/1".into()),
                 note: Some("for later".into()),
                 tags: Some(vec!["other-id".into()]),
+                code: None,
             }
         );
         // A name the server gave is not pinned.

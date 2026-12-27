@@ -8,8 +8,8 @@ use std::time::Duration;
 use common::{loopback_host, module_allowing, Resp, Server};
 use tempfile::TempDir;
 use zoo_core::connection::Direct;
-use zoo_core::{AddRequest, DownloadManager, Event, Phase, StartMode, Task, TaskId, TaskState};
-use zoo_module_client::resolver::{InstalledModule, ModuleResolver};
+use zoo_core::{Answers, AddRequest, DownloadManager, Event, Phase, StartMode, Task, TaskId, TaskState};
+use zoo_module_client::resolver::{InstalledModule, ModuleResolver, SHARE_CODE};
 use zoo_module_client::{Limits, NoInteraction};
 
 const FILE: &[u8] = b"the real file contents";
@@ -159,7 +159,7 @@ async fn listed_files_resolve_and_download_through_the_same_module() {
         limits: Limits::default(),
     }]);
 
-    let (items, _) = resolver.list(&site.url("/page/abc")).await.unwrap();
+    let (items, _) = resolver.list(&site.url("/page/abc"), Answers::default()).await.unwrap();
     assert_eq!(items.iter().map(|i| i.filename.as_deref().unwrap()).collect::<Vec<_>>(), ["one.mp4", "two.mp4"]);
     // Each listed URL is a task of its own that the module resolves.
     let id = m.add(add(&dir, items[1].url.clone())).await.unwrap().id;
@@ -167,10 +167,10 @@ async fn listed_files_resolve_and_download_through_the_same_module() {
     assert_eq!(task.state, TaskState::Completed, "{:?}", task.error);
     assert_eq!(std::fs::read(task.final_path.unwrap()).unwrap(), FILE);
 
-    let stray = resolver.list(&site.url("/page/abc?stray")).await.unwrap_err();
+    let stray = resolver.list(&site.url("/page/abc?stray"), Answers::default()).await.unwrap_err();
     assert!(stray.to_string().contains("urlPatterns do not match"), "{stray}");
 
-    let (plain, _) = resolver.list(&site.url("/plain.bin")).await.unwrap();
+    let (plain, _) = resolver.list(&site.url("/plain.bin"), Answers::default()).await.unwrap();
     assert_eq!(plain.len(), 1);
     assert_eq!(plain[0].url, site.url("/plain.bin"));
 }
@@ -229,7 +229,7 @@ async fn remembered_answers_are_given_again_without_asking() {
     let m = DownloadManager::start_with(Default::default(), &store, Arc::new(Direct::new().unwrap()), resolver.clone()).unwrap();
 
     // Listing asks once; the file's download gets that answer and does not ask.
-    let (items, answers) = resolver.list(&site.url("/page/abc")).await.unwrap();
+    let (items, answers) = resolver.list(&site.url("/page/abc"), Answers::default()).await.unwrap();
     assert_eq!(answers.get("pwd"), Some("good"));
     let mut req = add(&dir, items[0].url.clone());
     req.answers = answers.saved().clone();
@@ -237,6 +237,12 @@ async fn remembered_answers_are_given_again_without_asking() {
     let task = wait_until(&m, id, |t| matches!(t.state, TaskState::Completed | TaskState::Failed)).await;
     assert_eq!(task.state, TaskState::Completed, "{:?}", task.error);
     assert_eq!(user.0.lock().unwrap().len(), 1, "asked only while listing");
+
+    // A code that came with the link (pasted text) opens the share without asking.
+    let known = |code: &str| Answers::from_saved([(SHARE_CODE.to_string(), code.to_string())].into());
+    let (_, answers) = resolver.list(&site.url("/page/abc"), known("good")).await.unwrap();
+    assert_eq!(answers, known("good"), "the downloads get it too");
+    assert_eq!(user.0.lock().unwrap().len(), 1, "not asked");
 
     // A remembered answer that no longer works: the module asks again, saying why, and the
     // task keeps the new answer.

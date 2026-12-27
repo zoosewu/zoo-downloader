@@ -153,6 +153,8 @@ declare module "zoo-module" {
      * With `remember: true` the app keeps the answer for this download: later calls for it
      * (retries, resuming, an expired link, the files of a listed share) get it back at once
      * without asking. If the answer turns out wrong, ask again with `error`: that always asks.
+     * Name a share's extraction code or password `pwd`: when the user pastes it together with
+     * the link (`链接：https://… 提取码：abcd`), the app answers that question with it.
      * Captchas are never remembered; for values the user keeps for every download (an
      * account), declare manifest `permissions.credentials` instead.
      * @example

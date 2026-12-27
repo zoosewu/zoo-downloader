@@ -265,8 +265,9 @@ export const backend = {
   urls: {
     /** File name, resolving module, and whether it is worth offering as a download. */
     inspect: (url: string) => call<UrlInfo>('urls_inspect', { url }),
-    /** The files behind a link: several for a shared folder, else the link itself. Runs its module. */
-    list: (url: string) => call<ListedFile[]>('urls_list', { url }),
+    /** The files behind a link: several for a shared folder, else the link itself. Runs its
+     * module, which asks the user for the share's extraction code unless `code` opens it. */
+    list: (url: string, code: string | null = null) => call<ListedFile[]>('urls_list', { url, code }),
   },
   modules: {
     list: () => call<InstalledInfo[]>('modules_list'),
