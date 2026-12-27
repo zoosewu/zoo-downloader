@@ -3,6 +3,8 @@
 //! The clipboard is read only while monitoring is enabled in settings, and only a single
 //! http(s) link is ever sent.
 
+use std::time::{Duration, Instant};
+
 use crate::commands::settings::SettingsState;
 use clipboard_rs::{Clipboard, ClipboardContext, ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext, ContentFormat};
 use tauri::{AppHandle, Emitter, Manager};
@@ -13,9 +15,27 @@ pub const CLIPBOARD_LINK_EVENT: &str = "clipboard-link";
 #[derive(Default)]
 pub struct OwnCopy(pub std::sync::Mutex<Option<String>>);
 
+/// One copy often changes the clipboard more than once: a site's copy button that writes it
+/// twice, clipboard history, a remote desktop or another device syncing it back.
+const SAME_COPY: Duration = Duration::from_secs(2);
+
+/// The last copied link and when it was last seen.
+#[derive(Default)]
+struct LastLink(Option<(String, Instant)>);
+
+impl LastLink {
+    /// Whether `link` is a new copy, not the one just seen again.
+    fn is_new(&mut self, link: &str, now: Instant) -> bool {
+        let same = self.0.as_ref().is_some_and(|(last, at)| last == link && now.duration_since(*at) < SAME_COPY);
+        self.0 = Some((link.to_string(), now));
+        !same
+    }
+}
+
 struct Forward {
     app: AppHandle,
     clipboard: ClipboardContext,
+    last: LastLink,
 }
 
 impl ClipboardHandler for Forward {
@@ -25,10 +45,12 @@ impl ClipboardHandler for Forward {
             return;
         }
         let Some(text) = self.read_text() else { return };
-        if self.app.state::<OwnCopy>().0.lock().unwrap().take().is_some_and(|own| own == text) {
+        let own = self.app.state::<OwnCopy>().0.lock().unwrap().take().is_some_and(|own| own == text);
+        let Some(link) = link(&text) else { return };
+        // Own copies count as seen too: they can be reported twice as well.
+        if !self.last.is_new(&link, Instant::now()) || own {
             return;
         }
-        let Some(link) = link(&text) else { return };
         if let Err(e) = self.app.emit(CLIPBOARD_LINK_EVENT, link) {
             log::warn!("failed to emit {CLIPBOARD_LINK_EVENT}: {e}");
         }
@@ -42,7 +64,7 @@ impl Forward {
     fn read_text(&self) -> Option<String> {
         for attempt in 0..10 {
             if attempt > 0 {
-                std::thread::sleep(std::time::Duration::from_millis(30));
+                std::thread::sleep(Duration::from_millis(30));
             }
             match self.clipboard.get_text() {
                 Ok(text) => return Some(text),
@@ -66,7 +88,7 @@ pub fn start(app: AppHandle) {
             }
         };
         // Dropping the shutdown handle would stop the watch; keep it for the thread's life.
-        let _shutdown = watcher.add_handler(Forward { app, clipboard }).get_shutdown_channel();
+        let _shutdown = watcher.add_handler(Forward { app, clipboard, last: LastLink::default() }).get_shutdown_channel();
         watcher.start_watch();
     });
     if let Err(e) = spawned {
@@ -85,7 +107,19 @@ fn link(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::link;
+    use super::*;
+
+    #[test]
+    fn one_copy_reported_twice_is_one_link() {
+        let (mut last, start) = (LastLink::default(), Instant::now());
+        let at = |ms| start + Duration::from_millis(ms);
+        assert!(last.is_new("https://a/1", at(0)));
+        assert!(!last.is_new("https://a/1", at(5)));
+        assert!(!last.is_new("https://a/1", at(1500)));
+        assert!(last.is_new("https://a/2", at(1600)), "another link");
+        assert!(last.is_new("https://a/1", at(1700)));
+        assert!(last.is_new("https://a/1", at(4000)), "copied again later");
+    }
 
     #[test]
     fn only_a_single_http_link_is_sent() {
