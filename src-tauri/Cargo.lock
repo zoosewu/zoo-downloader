@@ -8348,7 +8348,7 @@ dependencies = [
 
 [[package]]
 name = "zoo-downloader"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "apple-native-keyring-store",
  "clipboard-rs",
