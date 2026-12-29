@@ -8,10 +8,10 @@ import { settingsAtom } from '../stores/settingsStore';
 import { updateStateAtom, useAppUpdate, useAppVersion } from '../hooks/useAppUpdate';
 import { useUpdateSettings } from '../hooks/useUpdateSettings';
 import { REPO_URL, formatCheckedAt } from '../utils/appUpdate';
+import { pick, projectLang, refreshProjects, savedProjects, type Project } from '../utils/otherProjects';
 import { useUpdateContent } from './UpdateBanner';
 
 const LICENSE = 'AGPL-3.0';
-const PROJECTS_URL = 'https://zoosewu.github.io/apex-code/api/v1/projects.json';
 const ALL_PROJECTS_URL = 'https://zoosewu.github.io/apex-code/';
 /** apex-code docs/API.md: platform names; values not listed here are left out. */
 const PLATFORMS: Record<string, string | Record<'zh-TW' | 'en', string>> = {
@@ -136,43 +136,26 @@ function Status() {
   }
 }
 
-interface Project {
-  id: string;
-  name: string;
-  tagline?: Record<string, string>;
-  platforms?: string[];
-  links?: { repo?: string };
-  screenshots?: Array<{ src?: Record<string, string> }>;
-}
-
-/** The author's other projects, from apex-code's project list; left out when it cannot be read. */
+/** The author's other projects, from apex-code's project list; left out when it was never read. */
 function OtherProjects() {
   const { t, i18n } = useTranslation();
-  const [projects, setProjects] = useState<Project[] | null>(null);
-  const lang = i18n.language.startsWith('zh') ? 'zh-TW' : 'en';
-  const pick = (value?: string | Record<string, string>) => (typeof value === 'string' ? value : (value?.[lang] ?? value?.en ?? ''));
+  const lang = projectLang(i18n.language);
+  const [saved, setSaved] = useState(savedProjects);
   const platforms = (p: Project) =>
     (Array.isArray(p.platforms) ? p.platforms : [])
       .filter((id) => PLATFORMS[id])
-      .map((id) => pick(PLATFORMS[id]))
+      .map((id) => pick(PLATFORMS[id], lang))
       .join(' · ');
 
   useEffect(() => {
     let live = true;
-    fetch(PROJECTS_URL)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((data: { projects?: Project[] }) => {
-        // Fields and values it does not know are left alone (apex-code docs/API.md).
-        const others = (data.projects ?? []).filter((p) => p.id !== 'zoo-downloader' && p.links?.repo);
-        if (live) setProjects(others);
-      })
-      .catch((e) => console.warn('[about] project list:', e instanceof Error ? e.message : e));
+    void refreshProjects(lang, () => live && setSaved(savedProjects()));
     return () => {
       live = false;
     };
-  }, []);
+  }, [lang]);
 
-  if (!projects?.length) return null;
+  if (!saved?.projects.length) return null;
   return (
     <>
       <Divider sx={{ my: 2.5 }} />
@@ -185,8 +168,8 @@ function OtherProjects() {
         </Link>
       </Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 1.5 }}>
-        {projects.map((p) => {
-          const cover = pick(p.screenshots?.[0]?.src);
+        {saved.projects.map((p) => {
+          const cover = saved.images[pick(p.thumbnail?.src, lang)];
           const runsOn = platforms(p);
           return (
             <ButtonBase
@@ -198,9 +181,8 @@ function OtherProjects() {
             >
               <Box
                 component={cover ? 'img' : 'span'}
-                src={cover || undefined}
+                src={cover}
                 alt=""
-                loading="lazy"
                 sx={{ width: 80, aspectRatio: '16 / 10', flexShrink: 0, borderRadius: 0.5, objectFit: 'cover', bgcolor: 'action.hover' }}
               />
               <Box sx={{ minWidth: 0 }}>
@@ -209,7 +191,7 @@ function OtherProjects() {
                 </Typography>
                 {/* Wraps in full: never cut short with "…" (apex-code docs/API.md). */}
                 <Typography variant="caption" component="p" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                  {pick(p.tagline)}
+                  {pick(p.tagline, lang)}
                 </Typography>
                 {runsOn && (
                   <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.25 }}>

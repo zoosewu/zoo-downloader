@@ -3,6 +3,7 @@
 // last day is reused); downloading and restarting wait for the user. Shared state, so the
 // banner and the About page show the same update.
 import { useCallback, useEffect } from 'react';
+import i18n from 'i18next';
 import { atom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
@@ -10,6 +11,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { backend } from '../backend';
 import { settingsAtom } from '../stores/settingsStore';
 import { useUpdateSettings } from './useUpdateSettings';
+import { projectLang, refreshProjects } from '../utils/otherProjects';
 import { DAY_MS, checkDueIn, majorMinor, newerBy } from '../utils/appUpdate';
 
 const FIRST_CHECK_MS = 60 * 1000;
@@ -156,7 +158,10 @@ export function useAutomaticUpdateChecks(ready: boolean) {
     // Dev builds have no release to compare with.
     if (!ready || !enabled || import.meta.env.DEV) return;
     let timer: ReturnType<typeof setTimeout>;
+    // Read along with the check, so the About page has its project list when first opened.
+    const readProjects = () => void refreshProjects(projectLang(i18n.language));
     const run = async () => {
+      readProjects();
       await checkNow(false);
       timer = setTimeout(run, DAY_MS);
     };
@@ -164,6 +169,7 @@ export function useAutomaticUpdateChecks(ready: boolean) {
       const { updateLastCheck, updateLatest } = store.get(settingsAtom);
       const dueIn = checkDueIn(updateLastCheck, Date.now());
       if (dueIn === 0) return run();
+      readProjects();
       // Checked within the last day: use that answer, and check again when it is a day old.
       const current = await getVersion();
       if (store.get(updateStateAtom).kind === 'idle') {
